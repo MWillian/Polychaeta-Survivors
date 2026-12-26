@@ -1,4 +1,11 @@
-export type SpriteKey = 'copepod' | 'crab' | 'nemertean' | 'jellyfish' | 'blenny-boss';
+export type SpriteKey =
+  | 'copepod'
+  | 'crab'
+  | 'nemertean'
+  | 'jellyfish'
+  | 'blenny-boss'
+  | 'coral-1'
+  | 'coral-2';
 
 const SPRITE_PATHS: Record<SpriteKey, string> = {
   copepod: './sprites/copepod.jpg',
@@ -6,6 +13,8 @@ const SPRITE_PATHS: Record<SpriteKey, string> = {
   nemertean: './sprites/nemertean.jpg',
   jellyfish: './sprites/jellyfish.jpg',
   'blenny-boss': './sprites/blenny-boss.jpg',
+  'coral-1': './sprites/coral-1.jpg',
+  'coral-2': './sprites/coral-2.jpg',
 };
 
 /**

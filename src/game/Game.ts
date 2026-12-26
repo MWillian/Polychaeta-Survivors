@@ -519,7 +519,7 @@ export class Game {
     ctx.save();
     ctx.translate(-camera.x, -camera.y);
 
-    this.arena.render(ctx, camera);
+    this.arena.render(ctx, camera, this.assets);
 
     if (this.state === 'menu' || this.state === 'instructions') {
       ctx.restore();

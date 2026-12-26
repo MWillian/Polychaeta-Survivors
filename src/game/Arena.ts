@@ -1,3 +1,4 @@
+import type { AssetLoader } from './AssetLoader';
 import type { Camera2D } from './Camera2D';
 
 interface ReefProp {
@@ -21,10 +22,10 @@ interface AmbientBubble {
 interface BorderCoral {
   x: number;
   y: number;
-  radius: number;
+  size: number;
+  angle: number;
+  spriteKey: 'coral-1' | 'coral-2';
   color: string;
-  accent: string;
-  phase: number;
 }
 
 /**
@@ -129,36 +130,29 @@ export class Arena {
       });
     }
 
-    const borderPalettes = [
-      { color: '#c53030', accent: '#fc8181' },
-      { color: '#b83280', accent: '#fbb6ce' },
-      { color: '#b7791f', accent: '#f6e05e' },
-      { color: '#2c7a7b', accent: '#81e6d9' },
-      { color: '#6b46c1', accent: '#d6bcfa' },
-    ];
+    const borderColors = ['#c53030', '#b83280', '#b7791f', '#2c7a7b', '#6b46c1'];
 
     const addBorderCoral = (x: number, y: number): void => {
-      const palette = borderPalettes[Math.floor(rand() * borderPalettes.length)];
       this.borderCorals.push({
         x,
         y,
-        radius: 22 + rand() * 16,
-        color: palette.color,
-        accent: palette.accent,
-        phase: rand() * Math.PI * 2,
+        size: 86 + rand() * 36,
+        angle: rand() * Math.PI * 2,
+        spriteKey: rand() < 0.5 ? 'coral-1' : 'coral-2',
+        color: borderColors[Math.floor(rand() * borderColors.length)],
       });
     };
 
     // Paredes de corais nas bordas superior e inferior
-    for (let x = 0; x <= this.width; x += 48) {
-      addBorderCoral(x + (rand() - 0.5) * 16, 4);
-      addBorderCoral(x + (rand() - 0.5) * 16, this.height - 4);
+    for (let x = 0; x <= this.width; x += 62) {
+      addBorderCoral(x + (rand() - 0.5) * 18, 6);
+      addBorderCoral(x + (rand() - 0.5) * 18, this.height - 6);
     }
 
     // Paredes de corais nas bordas esquerda e direita
-    for (let y = 48; y <= this.height - 48; y += 48) {
-      addBorderCoral(4, y + (rand() - 0.5) * 16);
-      addBorderCoral(this.width - 4, y + (rand() - 0.5) * 16);
+    for (let y = 62; y <= this.height - 62; y += 62) {
+      addBorderCoral(6, y + (rand() - 0.5) * 18);
+      addBorderCoral(this.width - 6, y + (rand() - 0.5) * 18);
     }
   }
 
@@ -172,7 +166,7 @@ export class Arena {
     };
   }
 
-  public render(ctx: CanvasRenderingContext2D, camera: Camera2D): void {
+  public render(ctx: CanvasRenderingContext2D, camera: Camera2D, assets?: AssetLoader): void {
     // Fundo do substrato marinho dentro da arena (sem quadriculado)
     ctx.fillStyle = '#0f3044';
     ctx.fillRect(0, 0, this.width, this.height);
@@ -264,32 +258,35 @@ export class Arena {
       ctx.stroke();
     }
 
-    // Borda física da arena (parede de corais)
-    ctx.strokeStyle = '#234e52';
-    ctx.lineWidth = 8;
+    // Borda física da arena (parede de corais realistas)
+    ctx.strokeStyle = '#1b3f4f';
+    ctx.lineWidth = 6;
     ctx.strokeRect(0, 0, this.width, this.height);
 
     for (const c of this.borderCorals) {
+      const half = c.size * 0.6;
       if (
-        c.x + c.radius * 1.4 < camera.x ||
-        c.x - c.radius * 1.4 > camera.x + camera.viewWidth ||
-        c.y + c.radius * 1.4 < camera.y ||
-        c.y - c.radius * 1.4 > camera.y + camera.viewHeight
+        c.x + half < camera.x ||
+        c.x - half > camera.x + camera.viewWidth ||
+        c.y + half < camera.y ||
+        c.y - half > camera.y + camera.viewHeight
       ) {
         continue;
       }
 
-      const sway = Math.sin(this.animTime * 1.5 + c.phase) * 2.5;
-      ctx.fillStyle = c.color;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = c.accent;
-      ctx.beginPath();
-      ctx.arc(c.x - c.radius * 0.28 + sway, c.y - c.radius * 0.22, c.radius * 0.36, 0, Math.PI * 2);
-      ctx.arc(c.x + c.radius * 0.32 - sway * 0.6, c.y + c.radius * 0.18, c.radius * 0.28, 0, Math.PI * 2);
-      ctx.fill();
+      const sprite = assets?.getSprite(c.spriteKey);
+      if (sprite) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        ctx.drawImage(sprite, -c.size / 2, -c.size / 2, c.size, c.size);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.size * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }
