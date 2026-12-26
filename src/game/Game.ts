@@ -1,8 +1,10 @@
 import { AbilityManager, type UpgradeOption } from './Abilities';
 import { Arena } from './Arena';
+import { AssetLoader } from './AssetLoader';
 import { Camera2D } from './Camera2D';
 import { resolveEnemySeparation, resolvePlayerEnemyCollisions } from './Collision';
 import { Drop } from './Drop';
+import { EffectsManager } from './Effects';
 import type { Enemy } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { WaveSpawner } from './WaveSpawner';
@@ -21,9 +23,11 @@ export class Game {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly arena: Arena;
+  private readonly assets: AssetLoader;
   private readonly camera: Camera2D;
   private readonly spawner: WaveSpawner;
   private readonly abilities: AbilityManager;
+  private readonly effects: EffectsManager;
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
   private drops: Drop[] = [];
@@ -47,9 +51,12 @@ export class Game {
     this.canvas = canvas;
     this.ctx = context;
     this.arena = new Arena(2400, 1800);
+    this.assets = new AssetLoader();
+    void this.assets.loadAll();
     this.camera = new Camera2D(64);
     this.spawner = new WaveSpawner();
     this.abilities = new AbilityManager();
+    this.effects = new EffectsManager();
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
 
     this.handleResize();
@@ -108,7 +115,14 @@ export class Game {
 
     // Hotbar manual estilo Tibia (teclas 1 a 4)
     if (!this.isGameOver && (key === '1' || key === '2' || key === '3' || key === '4')) {
-      this.abilities.triggerHotkey(key, this.player, this.enemies, this.arena, this.onEnemyKilled);
+      this.abilities.triggerHotkey(
+        key,
+        this.player,
+        this.enemies,
+        this.arena,
+        this.effects,
+        this.onEnemyKilled
+      );
       return;
     }
 
@@ -141,6 +155,7 @@ export class Game {
   }
 
   private readonly onEnemyKilled = (enemy: Enemy): void => {
+    this.effects.spawnBurst(enemy.x, enemy.y, enemy.particleColor, 9);
     this.drops.push(new Drop('xp', enemy.x, enemy.y, enemy.xpValue));
     if (Math.random() < 0.12) {
       this.drops.push(new Drop('heal', enemy.x + 8, enemy.y + 8, 20));
@@ -153,6 +168,7 @@ export class Game {
     this.drops = [];
     this.spawner.reset();
     this.abilities.reset();
+    this.effects.reset();
     this.elapsedSeconds = 0;
     this.isGameOver = false;
     this.levelUpChoices = null;
@@ -197,7 +213,8 @@ export class Game {
 
     this.player.update(dt, moveX, moveY, this.arena);
 
-    this.abilities.update(dt, this.player, this.enemies, this.arena, this.onEnemyKilled);
+    this.abilities.update(dt, this.player, this.enemies, this.arena, this.effects, this.onEnemyKilled);
+    this.effects.update(dt);
     this.spawner.update(dt, this.elapsedSeconds, this.enemies, this.camera, this.arena);
 
     for (const enemy of this.enemies) {
@@ -264,19 +281,20 @@ export class Game {
       drop.render(ctx);
     }
     for (const enemy of this.enemies) {
-      enemy.render(ctx);
+      enemy.render(ctx, this.assets);
     }
     this.player.render(ctx);
     this.abilities.render(ctx);
+    this.effects.render(ctx);
 
     ctx.restore();
 
-    // HUD mínima de verificação (Etapa 3)
+    // HUD mínima de verificação (Etapa 4)
     ctx.fillStyle = 'rgba(7, 21, 33, 0.82)';
     ctx.fillRect(14, 14, 396, 136);
     ctx.fillStyle = '#e6f6ff';
     ctx.font = 'bold 17px monospace';
-    ctx.fillText(`Polychaeta-Survivors — Etapa 3`, 26, 38);
+    ctx.fillText(`Polychaeta-Survivors — Etapa 4`, 26, 38);
     ctx.font = '15px monospace';
     ctx.fillText(
       `Tempo: ${this.formatTime(this.elapsedSeconds)} | FPS: ${this.fps} | Inimigos: ${this.enemies.length}`,

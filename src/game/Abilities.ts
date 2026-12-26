@@ -1,4 +1,5 @@
 import type { Arena } from './Arena';
+import type { EffectsManager } from './Effects';
 import type { Enemy } from './Enemy';
 import type { PolychaetePlayer } from './PolychaetePlayer';
 
@@ -190,6 +191,7 @@ export class AbilityManager {
     player: PolychaetePlayer,
     enemies: Enemy[],
     arena: Arena,
+    effects: EffectsManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): boolean {
     const skill = this.actives.find((s) => s.hotkey === hotkey);
@@ -197,7 +199,7 @@ export class AbilityManager {
       return false;
     }
 
-    return this.executeSkill(skill, player, enemies, arena, onEnemyKilled);
+    return this.executeSkill(skill, player, enemies, arena, effects, onEnemyKilled);
   }
 
   private executeSkill(
@@ -205,13 +207,14 @@ export class AbilityManager {
     player: PolychaetePlayer,
     enemies: Enemy[],
     arena: Arena,
+    effects: EffectsManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): boolean {
     skill.cooldownRemaining = skill.baseCooldown * player.cooldownMultiplier;
 
     switch (skill.id) {
       case 'pharynx':
-        this.castPharynx(skill.level, player, enemies, arena, onEnemyKilled);
+        this.castPharynx(skill.level, player, enemies, arena, effects, onEnemyKilled);
         break;
       case 'chaetae':
         this.castChaetae(skill.level, player);
@@ -220,7 +223,7 @@ export class AbilityManager {
         this.castStolon(skill.level, player);
         break;
       case 'bioluminescence':
-        this.castBioluminescence(skill.level, player, enemies, onEnemyKilled);
+        this.castBioluminescence(skill.level, player, enemies, effects, onEnemyKilled);
         break;
     }
 
@@ -232,6 +235,7 @@ export class AbilityManager {
     player: PolychaetePlayer,
     enemies: Enemy[],
     arena: Arena,
+    effects: EffectsManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
     // Atualiza cooldowns e dispara habilidades automáticas (autoCast)
@@ -240,7 +244,7 @@ export class AbilityManager {
         skill.cooldownRemaining = Math.max(0, skill.cooldownRemaining - dt);
       }
       if (skill.autoCast && skill.level > 0 && skill.cooldownRemaining <= 0) {
-        this.executeSkill(skill, player, enemies, arena, onEnemyKilled);
+        this.executeSkill(skill, player, enemies, arena, effects, onEnemyKilled);
       }
     }
 
@@ -268,6 +272,7 @@ export class AbilityManager {
         const hitDist = e.radius + p.radius;
         if (distSq <= hitDist * hitDist) {
           p.hitEnemies.add(e);
+          effects.spawnDamageNumber(e.x, e.y, p.damage, '#ffe58f');
           const killed = e.takeDamage(p.damage);
           if (killed) {
             enemies.splice(j, 1);
@@ -311,6 +316,7 @@ export class AbilityManager {
           const e = enemies[j];
           const dist = Math.hypot(e.x - s.x, e.y - s.y);
           if (dist <= s.explosionRadius + e.radius) {
+            effects.spawnDamageNumber(e.x, e.y, s.damage, '#ff9e8a');
             const killed = e.takeDamage(s.damage);
             if (killed) {
               enemies.splice(j, 1);
@@ -490,6 +496,7 @@ export class AbilityManager {
     player: PolychaetePlayer,
     enemies: Enemy[],
     arena: Arena,
+    effects: EffectsManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
     const range = (120 + level * 16) * player.rangeMultiplier;
@@ -518,6 +525,7 @@ export class AbilityManager {
       while (diff < -Math.PI) diff += Math.PI * 2;
 
       if (Math.abs(diff) <= 0.88) {
+        effects.spawnDamageNumber(e.x, e.y, damage, '#ffffff');
         const killed = e.takeDamage(damage);
         if (killed) {
           enemies.splice(i, 1);
@@ -571,6 +579,7 @@ export class AbilityManager {
     level: number,
     player: PolychaetePlayer,
     enemies: Enemy[],
+    effects: EffectsManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
     const maxRadius = (165 + level * 22) * player.rangeMultiplier;
@@ -590,6 +599,7 @@ export class AbilityManager {
       const dist = Math.hypot(e.x - player.x, e.y - player.y);
       if (dist <= maxRadius + e.radius) {
         e.slowTimer = 2.5;
+        effects.spawnDamageNumber(e.x, e.y, damage, '#64ffda');
         const killed = e.takeDamage(damage);
         if (killed) {
           enemies.splice(i, 1);

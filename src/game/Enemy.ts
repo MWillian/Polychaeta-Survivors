@@ -1,4 +1,5 @@
 import type { Arena } from './Arena';
+import type { AssetLoader } from './AssetLoader';
 
 export type EnemyType = 'copepod' | 'crab' | 'nemertean' | 'jellyfish';
 
@@ -10,6 +11,7 @@ export interface EnemyConfig {
   speed: number;
   damage: number;
   xpValue: number;
+  particleColor: string;
 }
 
 export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
@@ -21,6 +23,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 125,
     damage: 8,
     xpValue: 4,
+    particleColor: '#4fd1c5',
   },
   crab: {
     type: 'crab',
@@ -30,6 +33,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 65,
     damage: 16,
     xpValue: 10,
+    particleColor: '#fc8181',
   },
   nemertean: {
     type: 'nemertean',
@@ -39,6 +43,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 168,
     damage: 12,
     xpValue: 6,
+    particleColor: '#ed64a6',
   },
   jellyfish: {
     type: 'jellyfish',
@@ -48,6 +53,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     speed: 78,
     damage: 14,
     xpValue: 8,
+    particleColor: '#b794f4',
   },
 };
 
@@ -64,6 +70,7 @@ export class Enemy {
   public readonly speed: number;
   public readonly damage: number;
   public readonly xpValue: number;
+  public readonly particleColor: string;
 
   public angle = 0;
   public hitFlashTimer = 0;
@@ -81,6 +88,7 @@ export class Enemy {
     this.speed = cfg.speed;
     this.damage = cfg.damage;
     this.xpValue = cfg.xpValue;
+    this.particleColor = cfg.particleColor;
   }
 
   public takeDamage(amount: number): boolean {
@@ -157,11 +165,32 @@ export class Enemy {
   }
 
   /**
-   * Renderização provisória por espécie (será substituída por sprites na Etapa 4).
+   * Renderiza o sprite 2D do inimigo (ou fallback vetorial enquanto carrega).
    */
-  public render(ctx: CanvasRenderingContext2D): void {
+  public render(ctx: CanvasRenderingContext2D, assets?: AssetLoader): void {
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    const sprite = assets?.getSprite(this.type);
+    if (sprite) {
+      const drawSize = this.radius * 2.8;
+      if (this.type !== 'jellyfish') {
+        ctx.rotate(this.angle);
+      } else {
+        ctx.rotate(Math.sin(this.animTime * 0.4) * 0.2);
+      }
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+
+      if (this.hitFlashTimer > 0) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      return;
+    }
 
     if (this.hitFlashTimer > 0) {
       ctx.fillStyle = '#ffffff';
