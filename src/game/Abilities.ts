@@ -485,22 +485,53 @@ export class AbilityManager {
     }
 
     passive.level += 1;
-    switch (passive.id) {
-      case 'parapodia':
-        player.speed = Math.round(player.speed * 1.12);
-        break;
-      case 'cuticle':
-        player.maxHp += 25;
-        player.heal(25);
-        break;
-      case 'antennae':
-        player.rangeMultiplier += 0.2;
-        player.pickupRadius = Math.round(player.pickupRadius * 1.25);
-        break;
-      case 'metameria':
-        player.cooldownMultiplier = Math.max(0.5, player.cooldownMultiplier * 0.9);
-        break;
+    this.recalculatePassives(player);
+  }
+
+  /**
+   * Ajusta diretamente o nível de uma skill ativa (usado no Modo Sandbox).
+   */
+  public setActiveLevel(id: ActiveSkillId, level: number): void {
+    const skill = this.actives.find((s) => s.id === id);
+    if (!skill) return;
+    skill.level = Math.max(0, Math.min(skill.maxLevel, level));
+    if (skill.level === 0) {
+      skill.cooldownRemaining = 0;
     }
+  }
+
+  /**
+   * Ajusta diretamente o nível de uma passiva e recalcula os atributos do jogador (Modo Sandbox).
+   */
+  public setPassiveLevel(id: PassiveId, level: number, player: PolychaetePlayer): void {
+    const passive = this.passives.find((p) => p.id === id);
+    if (!passive) return;
+    passive.level = Math.max(0, Math.min(passive.maxLevel, level));
+    this.recalculatePassives(player);
+  }
+
+  private recalculatePassives(player: PolychaetePlayer): void {
+    const getLvl = (id: PassiveId): number =>
+      this.passives.find((p) => p.id === id)?.level ?? 0;
+
+    const parapodia = getLvl('parapodia');
+    const cuticle = getLvl('cuticle');
+    const antennae = getLvl('antennae');
+    const metameria = getLvl('metameria');
+
+    player.speed = Math.round(260 * Math.pow(1.12, parapodia));
+
+    const prevMaxHp = player.maxHp;
+    player.maxHp = 100 + cuticle * 25;
+    if (player.maxHp > prevMaxHp) {
+      player.heal(player.maxHp - prevMaxHp);
+    } else {
+      player.hp = Math.min(player.hp, player.maxHp);
+    }
+
+    player.rangeMultiplier = 1 + antennae * 0.2;
+    player.pickupRadius = Math.round(85 * Math.pow(1.25, antennae));
+    player.cooldownMultiplier = Math.max(0.5, Math.pow(0.9, metameria));
   }
 
   private castPharynx(
