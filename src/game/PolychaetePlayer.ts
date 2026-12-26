@@ -22,7 +22,7 @@ export class PolychaetePlayer {
   public speed = 260;
   public level = 1;
   public xp = 0;
-  public xpToNextLevel = 12;
+  public xpToNextLevel = 18;
   public pickupRadius = 85;
   public rangeMultiplier = 1;
   public cooldownMultiplier = 1;
@@ -74,7 +74,7 @@ export class PolychaetePlayer {
     if (this.xp >= this.xpToNextLevel) {
       this.xp -= this.xpToNextLevel;
       this.level += 1;
-      this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.3 + 8);
+      this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.45 + 12);
       return true;
     }
     return false;
