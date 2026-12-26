@@ -28,7 +28,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
   crab: {
     type: 'crab',
     label: 'Siri Jovem',
-    radius: 20,
+    radius: 28,
     maxHp: 85,
     speed: 65,
     damage: 16,
@@ -48,7 +48,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
   jellyfish: {
     type: 'jellyfish',
     label: 'Água-viva',
-    radius: 17,
+    radius: 25,
     maxHp: 45,
     speed: 78,
     damage: 14,
@@ -58,7 +58,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
   'blenny-boss': {
     type: 'blenny-boss',
     label: 'CHEFE: Blênio',
-    radius: 36,
+    radius: 62,
     maxHp: 900,
     speed: 170,
     damage: 25,
@@ -93,7 +93,7 @@ export class Enemy {
   private stingCooldown = 2.2 + Math.random() * 1.4;
   private stingState: 'idle' | 'telegraph' | 'pulse' = 'idle';
   private stingTimer = 0;
-  private readonly stingRadius = 68;
+  private readonly stingRadius = 84;
   // Estado de investida telegrafada exclusiva do Boss
   private dashCooldown = 2.6;
   private dashState: 'chase' | 'telegraph' | 'dashing' = 'chase';
