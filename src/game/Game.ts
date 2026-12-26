@@ -65,6 +65,8 @@ export class Game {
   private overlayButtons: ActionButton[] = [];
   private pickupToasts: PickupToast[] = [];
   private bossBannerTimer = 0;
+  private mouseX = -1;
+  private mouseY = -1;
 
   private readonly keys = new Set<string>();
 
@@ -109,6 +111,7 @@ export class Game {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     this.canvas.addEventListener('click', this.handleCanvasClick);
+    this.canvas.addEventListener('mousemove', this.handleMouseMove);
   }
 
   public start(): void {
@@ -123,6 +126,7 @@ export class Game {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     this.canvas.removeEventListener('click', this.handleCanvasClick);
+    this.canvas.removeEventListener('mousemove', this.handleMouseMove);
   }
 
   private readonly handleResize = (): void => {
@@ -205,6 +209,21 @@ export class Game {
 
     this.keys.add(key);
   };
+
+  private readonly handleMouseMove = (event: MouseEvent): void => {
+    const rect = this.canvas.getBoundingClientRect();
+    this.mouseX = event.clientX - rect.left;
+    this.mouseY = event.clientY - rect.top;
+  };
+
+  private isMouseOver(b: CardBounds): boolean {
+    return (
+      this.mouseX >= b.x &&
+      this.mouseX <= b.x + b.w &&
+      this.mouseY >= b.y &&
+      this.mouseY <= b.y + b.h
+    );
+  }
 
   private readonly handleCanvasClick = (event: MouseEvent): void => {
     this.sounds.unlock();
@@ -472,6 +491,7 @@ export class Game {
       } else {
         this.renderInstructionsOverlay(ctx, camera.viewWidth, camera.viewHeight);
       }
+      this.updateCursorPointer();
       return;
     }
 
@@ -500,6 +520,19 @@ export class Game {
     } else if (this.state === 'victory') {
       this.renderEndOverlay(ctx, camera.viewWidth, camera.viewHeight, true);
     }
+
+    this.updateCursorPointer();
+  }
+
+  private updateCursorPointer(): void {
+    const hoveringCards =
+      Boolean(this.levelUpChoices) &&
+      this.levelUpCardBounds.some((b) => this.isMouseOver(b));
+    const hoveringButtons =
+      this.state !== 'playing' &&
+      this.overlayButtons.some((b) => this.isMouseOver(b));
+
+    this.canvas.style.cursor = hoveringCards || hoveringButtons ? 'pointer' : 'default';
   }
 
   private renderHud(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
@@ -673,20 +706,19 @@ export class Game {
     const linkX = viewW / 2 - linkW / 2;
     const linkY = viewH - 64;
 
+    const linkBounds = { x: linkX, y: linkY, w: linkW, h: 40 };
+    const linkHovered = this.isMouseOver(linkBounds);
     this.overlayButtons.push({
-      x: linkX,
-      y: linkY,
-      w: linkW,
-      h: 40,
+      ...linkBounds,
       action: () => {
         window.open(REPO_URL, '_blank', 'noopener,noreferrer');
       },
     });
 
-    ctx.fillStyle = 'rgba(15, 45, 61, 0.78)';
+    ctx.fillStyle = linkHovered ? 'rgba(25, 73, 100, 0.92)' : 'rgba(15, 45, 61, 0.78)';
     ctx.fillRect(linkX, linkY, linkW, 40);
-    ctx.strokeStyle = '#4a6b82';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = linkHovered ? '#64ffda' : '#4a6b82';
+    ctx.lineWidth = linkHovered ? 2 : 1.5;
     ctx.strokeRect(linkX, linkY, linkW, 40);
     ctx.fillStyle = '#64ffda';
     ctx.textAlign = 'center';
@@ -828,12 +860,14 @@ export class Game {
     color: string,
     action: () => void
   ): void {
-    this.overlayButtons.push({ x, y, w, h, action });
+    const bounds = { x, y, w, h };
+    const hovered = this.isMouseOver(bounds);
+    this.overlayButtons.push({ ...bounds, action });
 
-    ctx.fillStyle = '#0f2d3d';
+    ctx.fillStyle = hovered ? '#194964' : '#0f2d3d';
     ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = hovered ? 3.5 : 2.5;
     ctx.strokeRect(x, y, w, h);
 
     ctx.fillStyle = '#ffffff';
@@ -923,13 +957,19 @@ export class Game {
     choices.forEach((choice, idx) => {
       const x = startX + idx * (cardW + gap);
       const y = startY;
-      this.levelUpCardBounds.push({ x, y, w: cardW, h: cardH });
+      const bounds = { x, y, w: cardW, h: cardH };
+      this.levelUpCardBounds.push(bounds);
+      const hovered = this.isMouseOver(bounds);
 
       const theme = cardThemes[choice.category];
       ctx.fillStyle = theme.bg;
       ctx.fillRect(x, y, cardW, cardH);
+      if (hovered) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(x, y, cardW, cardH);
+      }
       ctx.strokeStyle = theme.border;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = hovered ? 4.5 : 2.5;
       ctx.strokeRect(x, y, cardW, cardH);
 
       ctx.fillStyle = theme.badge;
