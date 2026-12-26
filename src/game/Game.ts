@@ -5,8 +5,9 @@ import { Camera2D } from './Camera2D';
 import { resolveEnemySeparation, resolvePlayerEnemyCollisions } from './Collision';
 import { Drop } from './Drop';
 import { EffectsManager } from './Effects';
-import type { Enemy } from './Enemy';
+import { Enemy, type EnemyType } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
+import { SandboxPanel } from './SandboxPanel';
 import { WaveSpawner } from './WaveSpawner';
 
 interface CardBounds {
@@ -30,7 +31,7 @@ interface PickupToast {
 const PIXEL_FONT = '"Silkscreen", monospace';
 const REPO_URL = 'https://github.com/MWillian/Polychaeta-Survivors';
 
-type GameScreenState = 'menu' | 'playing' | 'paused' | 'gameover' | 'victory';
+type GameScreenState = 'menu' | 'instructions' | 'playing' | 'paused' | 'gameover' | 'victory';
 
 /**
  * Núcleo do jogo: gerencia o Canvas responsivo, loop requestAnimationFrame e estado principal.
@@ -44,6 +45,7 @@ export class Game {
   private readonly spawner: WaveSpawner;
   private readonly abilities: AbilityManager;
   private readonly effects: EffectsManager;
+  private readonly sandboxPanel: SandboxPanel;
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
   private drops: Drop[] = [];
@@ -54,11 +56,13 @@ export class Game {
   private fps = 0;
   private elapsedSeconds = 0;
   private kills = 0;
+  private isSandbox = false;
   private state: GameScreenState = 'menu';
   private levelUpChoices: UpgradeOption[] | null = null;
   private levelUpCardBounds: CardBounds[] = [];
   private overlayButtons: ActionButton[] = [];
   private pickupToasts: PickupToast[] = [];
+  private bossBannerTimer = 0;
 
   private readonly keys = new Set<string>();
 
@@ -78,6 +82,24 @@ export class Game {
     this.abilities = new AbilityManager();
     this.effects = new EffectsManager();
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
+    this.sandboxPanel = new SandboxPanel({
+      onSpawnEnemy: (type, count) => this.spawnSandboxEnemies(type, count),
+      onClearEnemies: () => {
+        this.enemies = [];
+        this.activeBoss = null;
+      },
+      onHealPlayer: () => {
+        this.player.heal(this.player.maxHp);
+        this.pushPickupToast('HP Restaurado!', '#48bb78');
+      },
+      onExitSandbox: () => {
+        this.isSandbox = false;
+        this.state = 'menu';
+        this.sandboxPanel.hide();
+      },
+      getAbilities: () => this.abilities,
+      getPlayer: () => this.player,
+    });
 
     this.handleResize();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
@@ -95,6 +117,7 @@ export class Game {
 
   public destroy(): void {
     cancelAnimationFrame(this.rafId);
+    this.sandboxPanel.destroy();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -118,7 +141,16 @@ export class Game {
 
     if (this.state === 'menu') {
       if (key === 'enter' || key === ' ') {
-        this.startNewRun();
+        this.state = 'instructions';
+      }
+      return;
+    }
+
+    if (this.state === 'instructions') {
+      if (key === 'enter' || key === ' ') {
+        this.startNewRun(false);
+      } else if (key === 'escape') {
+        this.state = 'menu';
       }
       return;
     }
@@ -204,6 +236,10 @@ export class Game {
 
     if (enemy.isBoss) {
       this.activeBoss = null;
+      if (this.isSandbox) {
+        this.pushPickupToast('Chefe Blênio derrotado!', '#f6e05e');
+        return;
+      }
       this.state = 'victory';
       this.keys.clear();
       return;
@@ -215,7 +251,25 @@ export class Game {
     }
   };
 
-  private startNewRun(): void {
+  private spawnSandboxEnemies(type: EnemyType, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 240 + Math.random() * 110;
+      const pos = this.arena.clampPosition(
+        this.player.x + Math.cos(angle) * dist,
+        this.player.y + Math.sin(angle) * dist,
+        36
+      );
+      const enemy = new Enemy(type, pos.x, pos.y);
+      this.enemies.push(enemy);
+      if (enemy.isBoss) {
+        this.activeBoss = enemy;
+      }
+    }
+  }
+
+  private startNewRun(sandbox = false): void {
+    this.isSandbox = sandbox;
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
     this.enemies = [];
     this.drops = [];
@@ -230,8 +284,15 @@ export class Game {
     this.levelUpCardBounds = [];
     this.overlayButtons = [];
     this.pickupToasts = [];
+    this.bossBannerTimer = 0;
     this.keys.clear();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
+
+    if (sandbox) {
+      this.sandboxPanel.show();
+    } else {
+      this.sandboxPanel.hide();
+    }
   }
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
@@ -274,15 +335,22 @@ export class Game {
     this.abilities.update(dt, this.player, this.enemies, this.arena, this.effects, this.onEnemyKilled);
     this.effects.update(dt);
 
-    const spawnedBoss = this.spawner.update(
-      dt,
-      this.elapsedSeconds,
-      this.enemies,
-      this.camera,
-      this.arena
-    );
-    if (spawnedBoss) {
-      this.activeBoss = spawnedBoss;
+    if (!this.isSandbox) {
+      const spawnedBoss = this.spawner.update(
+        dt,
+        this.elapsedSeconds,
+        this.enemies,
+        this.camera,
+        this.arena
+      );
+      if (spawnedBoss) {
+        this.activeBoss = spawnedBoss;
+        this.bossBannerTimer = 5.5;
+      }
+    }
+
+    if (this.bossBannerTimer > 0) {
+      this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
     }
 
     for (const enemy of this.enemies) {
@@ -336,8 +404,13 @@ export class Game {
     if (hitEnemy && !this.player.isInvulnerable) {
       this.player.takeDamage(hitEnemy.damage);
       if (this.player.hp <= 0) {
-        this.state = 'gameover';
-        this.keys.clear();
+        if (this.isSandbox) {
+          this.player.heal(this.player.maxHp);
+          this.pushPickupToast('HP Restaurado (Sandbox)', '#48bb78');
+        } else {
+          this.state = 'gameover';
+          this.keys.clear();
+        }
       }
     }
 
@@ -382,6 +455,11 @@ export class Game {
       return;
     }
 
+    if (this.state === 'instructions') {
+      this.renderInstructionsOverlay(ctx, camera.viewWidth, camera.viewHeight);
+      return;
+    }
+
     this.renderHud(ctx, camera.viewWidth, camera.viewHeight);
 
     if (this.levelUpChoices && this.state === 'playing') {
@@ -401,10 +479,16 @@ export class Game {
     ctx.fillRect(14, 14, 460, 146);
     ctx.fillStyle = '#e6f6ff';
     ctx.font = `bold 17px ${PIXEL_FONT}`;
-    ctx.fillText('Polychaeta-Survivors', 26, 38);
+    ctx.fillText(
+      this.isSandbox ? 'Polychaeta-Survivors [SANDBOX]' : 'Polychaeta-Survivors',
+      26,
+      38
+    );
     ctx.font = `14px ${PIXEL_FONT}`;
     ctx.fillText(
-      `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
+      this.isSandbox
+        ? `Inimigos: ${this.enemies.length} | Abates: ${this.kills}`
+        : `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
       26,
       62
     );
@@ -462,7 +546,42 @@ export class Game {
     // Popups de coleta no topo central
     this.renderPickupToasts(ctx, viewW, toastStartY);
 
+    // Pop-up de aviso quando o Chefe nasce
+    if (this.bossBannerTimer > 0) {
+      this.renderBossSpawnBanner(ctx, viewW, viewH);
+    }
+
     this.renderHotbar(ctx, viewW, viewH);
+  }
+
+  private renderBossSpawnBanner(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    const boxW = Math.min(760, viewW - 48);
+    const boxH = 148;
+    const boxX = (viewW - boxW) / 2;
+    const boxY = Math.max(90, viewH * 0.18);
+    const alpha = Math.min(1, this.bossBannerTimer * 1.5);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(26, 10, 16, 0.92)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = '#f6e05e';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ff7b72';
+    ctx.font = `bold 26px ${PIXEL_FONT}`;
+    ctx.fillText('ATENÇÃO: O CHEFE BLÊNIO SURGIU!', viewW / 2, boxY + 42);
+
+    ctx.fillStyle = '#f6e05e';
+    ctx.font = `bold 17px ${PIXEL_FONT}`;
+    ctx.fillText('Para vencer o nível, é preciso derrotar o chefe!', viewW / 2, boxY + 84);
+
+    ctx.fillStyle = '#e6f6ff';
+    ctx.font = `15px ${PIXEL_FONT}`;
+    ctx.fillText('Os inimigos não vão parar de nascer!', viewW / 2, boxY + 118);
+    ctx.restore();
   }
 
   private renderPickupToasts(ctx: CanvasRenderingContext2D, viewW: number, startY: number): void {
@@ -494,51 +613,102 @@ export class Game {
     ctx.fillStyle = 'rgba(5, 16, 26, 0.86)';
     ctx.fillRect(0, 0, viewW, viewH);
 
+    const titleSize = Math.min(60, Math.max(32, Math.floor(viewW * 0.046)));
+    const subtitleSize = Math.min(24, Math.max(16, Math.floor(viewW * 0.019)));
+
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = `bold 44px ${PIXEL_FONT}`;
+    ctx.font = `bold ${titleSize}px ${PIXEL_FONT}`;
     ctx.fillText('POLYCHAETA-SURVIVORS', viewW / 2, viewH / 2 - 120);
 
     ctx.fillStyle = '#ff9e8a';
-    ctx.font = `bold 17px ${PIXEL_FONT}`;
-    ctx.fillText('Sobreviva no Recife de Esponjas e derrote o Blênio (03:00)', viewW / 2, viewH / 2 - 74);
-
-    ctx.fillStyle = '#cbe4f2';
-    ctx.font = `14px ${PIXEL_FONT}`;
-    ctx.fillText('WASD / Setas: Mover  |  Tecla 1: Faringe Eversível  |  Skills 2-4: Automáticas', viewW / 2, viewH / 2 - 26);
-    ctx.fillText('ESC ou P: Pausar  |  Escolha evoluções clicando nos cards', viewW / 2, viewH / 2 + 4);
+    ctx.font = `bold ${subtitleSize}px ${PIXEL_FONT}`;
+    ctx.fillText('Sobreviva no Recife de Esponjas e derrote o Blênio', viewW / 2, viewH / 2 - 58);
     ctx.textAlign = 'left';
 
-    this.drawActionButton(ctx, viewW / 2 - 150, viewH / 2 + 46, 300, 60, 'INICIAR PARTIDA', '#38b2ac', () => {
-      this.startNewRun();
+    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 8, 360, 68, 'INICIAR PARTIDA', '#38b2ac', () => {
+      this.state = 'instructions';
+    });
+
+    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 92, 360, 60, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
+      this.startNewRun(true);
     });
 
     // Créditos e link clicável do repositório
     const repoLabel = 'Feito por MWillian • GitHub: Polychaeta-Survivors';
-    ctx.font = `13px ${PIXEL_FONT}`;
-    const linkW = ctx.measureText(repoLabel).width + 24;
+    ctx.font = `16px ${PIXEL_FONT}`;
+    const linkW = ctx.measureText(repoLabel).width + 32;
     const linkX = viewW / 2 - linkW / 2;
-    const linkY = viewH - 54;
+    const linkY = viewH - 64;
 
     this.overlayButtons.push({
       x: linkX,
       y: linkY,
       w: linkW,
-      h: 32,
+      h: 40,
       action: () => {
         window.open(REPO_URL, '_blank', 'noopener,noreferrer');
       },
     });
 
-    ctx.fillStyle = 'rgba(15, 45, 61, 0.75)';
-    ctx.fillRect(linkX, linkY, linkW, 32);
+    ctx.fillStyle = 'rgba(15, 45, 61, 0.78)';
+    ctx.fillRect(linkX, linkY, linkW, 40);
     ctx.strokeStyle = '#4a6b82';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(linkX, linkY, linkW, 32);
+    ctx.strokeRect(linkX, linkY, linkW, 40);
     ctx.fillStyle = '#64ffda';
     ctx.textAlign = 'center';
-    ctx.fillText(repoLabel, viewW / 2, linkY + 21);
+    ctx.fillText(repoLabel, viewW / 2, linkY + 26);
     ctx.textAlign = 'left';
+  }
+
+  private renderInstructionsOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.88)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const boxW = Math.min(720, viewW - 48);
+    const boxH = 380;
+    const boxX = (viewW - boxW) / 2;
+    const boxY = (viewH - boxH) / 2;
+
+    ctx.fillStyle = '#0d2638';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = '#64ffda';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#64ffda';
+    ctx.font = `bold 28px ${PIXEL_FONT}`;
+    ctx.fillText('INSTRUÇÕES DA PARTIDA', viewW / 2, boxY + 48);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#e6f6ff';
+    ctx.font = `15px ${PIXEL_FONT}`;
+    const lines = [
+      '• WASD ou Setas: Mover o Syllinho pela arena',
+      '• Tecla 1: Faringe Eversível (disparo manual no mais próximo)',
+      '• Skills 2 a 4: Automáticas (desbloqueie no Level Up)',
+      '• Evoluções: Clique em um dos cards ao subir de nível',
+      '• ESC ou P: Pausar a partida a qualquer momento',
+    ];
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, boxX + 32, boxY + 104 + idx * 36);
+    });
+
+    const btnW = 190;
+    const btnH = 54;
+    const gap = 24;
+    const startBtnX = viewW / 2 - btnW - gap / 2;
+    const btnY = boxY + boxH - 78;
+
+    this.drawActionButton(ctx, startBtnX, btnY, btnW, btnH, 'VOLTAR', '#4a6b82', () => {
+      this.state = 'menu';
+    });
+
+    this.drawActionButton(ctx, startBtnX + btnW + gap, btnY, btnW, btnH, 'OK', '#38b2ac', () => {
+      this.startNewRun(false);
+    });
   }
 
   private renderPauseOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
@@ -548,15 +718,21 @@ export class Game {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f6e05e';
     ctx.font = `bold 38px ${PIXEL_FONT}`;
-    ctx.fillText('JOGO PAUSADO', viewW / 2, viewH / 2 - 90);
+    ctx.fillText('JOGO PAUSADO', viewW / 2, viewH / 2 - 120);
     ctx.textAlign = 'left';
 
-    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 - 35, 280, 56, 'CONTINUAR', '#38b2ac', () => {
+    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 - 60, 280, 54, 'CONTINUAR', '#38b2ac', () => {
       this.state = 'playing';
     });
 
-    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 38, 280, 56, 'REINICIAR', '#e53e3e', () => {
-      this.startNewRun();
+    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 12, 280, 54, 'REINICIAR', '#e53e3e', () => {
+      this.startNewRun(this.isSandbox);
+    });
+
+    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 84, 280, 54, 'MENU INICIAL', '#64ffda', () => {
+      this.isSandbox = false;
+      this.sandboxPanel.hide();
+      this.state = 'menu';
     });
   }
 

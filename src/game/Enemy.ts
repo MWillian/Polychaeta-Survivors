@@ -60,7 +60,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     label: 'CHEFE: Blênio',
     radius: 36,
     maxHp: 900,
-    speed: 95,
+    speed: 170,
     damage: 25,
     xpValue: 100,
     particleColor: '#f6e05e',
@@ -90,7 +90,7 @@ export class Enemy {
   private animTime = Math.random() * Math.PI * 2;
 
   // Estado de investida telegrafada exclusiva do Boss
-  private dashCooldown = 3.5;
+  private dashCooldown = 2.6;
   private dashState: 'chase' | 'telegraph' | 'dashing' = 'chase';
   private dashTimer = 0;
   private dashDirX = 1;
@@ -197,9 +197,9 @@ export class Enemy {
 
     if (this.dashState === 'chase') {
       this.dashCooldown -= dt;
-      if (this.dashCooldown <= 0 && dist <= 460 && dist > 10) {
+      if (this.dashCooldown <= 0 && dist <= 480 && dist > 10) {
         this.dashState = 'telegraph';
-        this.dashTimer = 0.85;
+        this.dashTimer = 0.65;
         this.dashDirX = dx / dist;
         this.dashDirY = dy / dist;
         this.angle = Math.atan2(this.dashDirY, this.dashDirX);
@@ -222,13 +222,13 @@ export class Enemy {
       }
     } else if (this.dashState === 'dashing') {
       this.dashTimer -= dt;
-      const dashSpeed = 480;
+      const dashSpeed = 680;
       this.x += this.dashDirX * dashSpeed * dt;
       this.y += this.dashDirY * dashSpeed * dt;
 
       if (this.dashTimer <= 0) {
         this.dashState = 'chase';
-        this.dashCooldown = 4.2;
+        this.dashCooldown = 2.8;
       }
     }
 

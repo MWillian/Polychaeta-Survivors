@@ -149,6 +149,19 @@ export class PolychaetePlayer {
     }
 
     this.drawHead(ctx);
+    this.drawFloatingName(ctx);
+  }
+
+  private drawFloatingName(ctx: CanvasRenderingContext2D): void {
+    const labelY = -this.headRadius - 14;
+    ctx.save();
+    ctx.font = 'bold 15px "Silkscreen", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#071521';
+    ctx.fillText('Syllinho', this.x + 1.5, this.y + labelY + 1.5);
+    ctx.fillStyle = '#64ffda';
+    ctx.fillText('Syllinho', this.x, this.y + labelY);
+    ctx.restore();
   }
 
   private initSegments(count: number): void {
