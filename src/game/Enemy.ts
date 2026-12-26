@@ -59,7 +59,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     type: 'blenny-boss',
     label: 'CHEFE: Blênio',
     radius: 62,
-    maxHp: 900,
+    maxHp: 3500,
     speed: 170,
     damage: 25,
     xpValue: 100,

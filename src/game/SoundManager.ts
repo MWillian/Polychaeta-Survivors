@@ -1,4 +1,4 @@
-export type MusicTrack = 'none' | 'menu' | 'gameplay' | 'boss';
+export type MusicTrack = 'none' | 'menu' | 'gameplay' | 'boss' | 'victory';
 
 interface TrackConfig {
   stepMs: number;
@@ -40,6 +40,16 @@ const TRACKS: Record<Exclude<MusicTrack, 'none'>, TrackConfig> = {
     bassType: 'sawtooth',
     melodyVol: 0.032,
     bassVol: 0.024,
+  },
+  // Música alegre de vitória ao derrotar o chefe
+  victory: {
+    stepMs: 170,
+    melody: [523.25, 659.25, 783.99, 1046.5, 0, 783.99, 880.0, 1046.5, 783.99, 659.25, 587.33, 659.25, 783.99, 0, 1046.5, 0],
+    bass: [261.63, 0, 261.63, 392.0, 261.63, 0, 349.23, 0, 392.0, 0, 293.66, 0, 261.63, 329.63, 392.0, 0],
+    melodyType: 'triangle',
+    bassType: 'sine',
+    melodyVol: 0.05,
+    bassVol: 0.045,
   },
 };
 

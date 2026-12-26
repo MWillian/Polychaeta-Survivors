@@ -287,6 +287,7 @@ export class Game {
         return;
       }
       this.sounds.playVictory();
+      this.sounds.setMusicTrack('victory');
       this.state = 'victory';
       this.keys.clear();
       return;
