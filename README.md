@@ -4,12 +4,15 @@ Jogo 2D de sobrevivência no navegador inspirado na biologia marinha de **Polych
 
 Você controla o **Syllinho**, um poliqueta segmentado no **Recife de Esponjas e Corais**, desviando de predadores bentônicos, coletando plâncton para evoluir suas habilidades e enfrentando o **Chefe Blênio** aos 3 minutos de partida.
 
+**Jogue online:** https://mwillian.github.io/Polychaeta-Survivors/
+
 ## Funcionalidades
 
 * **Partida Padrão:** Ondas progressivas de inimigos marinhos (*Copépodes*, *Siris Jovens*, *Nemertinos* e *Águas-vivas* com pulso urticante) até o confronto contra o **Chefe Blênio** (`03:00`).
 * **Modo Sandbox (Testes):** Acessível pelo Menu Inicial para spawnar qualquer inimigo e testar todos os níveis das habilidades e passivas em tempo real.
 * **Glossário Biológico:** Acessível pelo Menu Inicial com explicações sobre os animais, estruturas e processos naturais do jogo, além de links diretos de pesquisa no Google.
 * **Áudio Chiptune:** Efeitos sonoros e 3 trilhas musicais (*Menu*, *Partida* e *Chefe*) sintetizadas via **Web Audio API**.
+* **Visual Marinho:** Fundo animado com algas ondulantes, esponjas, bolhas, sprites 2D e bordas de corais ao redor da arena.
 
 ## Controles
 
@@ -42,4 +45,4 @@ npm run build
 npm run preview
 ```
 
-O build gera a pasta `dist/` com caminhos relativos (`base: './'`), pronta para hospedagem gratuita em **Cloudflare Pages**, **Vercel**, **Netlify** ou **GitHub Pages**.
+O build gera a pasta `dist/` com caminhos relativos (`base: './'`), publicado automaticamente no **GitHub Pages** via GitHub Actions (`.github/workflows/deploy.yml`) a cada push na `main`.
