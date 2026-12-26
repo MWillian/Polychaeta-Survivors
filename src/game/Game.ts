@@ -407,7 +407,21 @@ export class Game {
         }
       }
 
-      enemy.update(dt, targetX, targetY, this.player.headingAngle, this.arena);
+      const stingDamage = enemy.update(dt, targetX, targetY, this.player.headingAngle, this.arena);
+      if (stingDamage > 0 && !this.player.isInvulnerable) {
+        this.player.takeDamage(stingDamage);
+        this.sounds.playPlayerHit();
+        if (this.player.hp <= 0) {
+          if (this.isSandbox) {
+            this.player.heal(this.player.maxHp);
+            this.pushPickupToast('HP Restaurado (Sandbox)', '#48bb78');
+          } else {
+            this.sounds.playGameOver();
+            this.state = 'gameover';
+            this.keys.clear();
+          }
+        }
+      }
     }
 
     resolveEnemySeparation(this.enemies, this.arena);

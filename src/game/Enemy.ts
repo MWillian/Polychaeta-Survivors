@@ -89,6 +89,11 @@ export class Enemy {
   public readonly isBoss: boolean;
   private animTime = Math.random() * Math.PI * 2;
 
+  // Estado de pulso urticante da Água-viva
+  private stingCooldown = 2.2 + Math.random() * 1.4;
+  private stingState: 'idle' | 'telegraph' | 'pulse' = 'idle';
+  private stingTimer = 0;
+  private readonly stingRadius = 68;
   // Estado de investida telegrafada exclusiva do Boss
   private dashCooldown = 2.6;
   private dashState: 'chase' | 'telegraph' | 'dashing' = 'chase';
@@ -134,7 +139,7 @@ export class Enemy {
     playerY: number,
     playerHeading: number,
     arena: Arena
-  ): void {
+  ): number {
     this.animTime += dt * 5;
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
@@ -145,7 +150,12 @@ export class Enemy {
 
     if (this.isBoss) {
       this.updateBossBehavior(dt, playerX, playerY, arena);
-      return;
+      return 0;
+    }
+
+    let pulseDamage = 0;
+    if (this.type === 'jellyfish') {
+      pulseDamage = this.updateJellyfishPulse(dt, playerX, playerY);
     }
 
     let targetX = playerX;
@@ -188,6 +198,39 @@ export class Enemy {
     const clamped = arena.clampPosition(this.x, this.y, this.radius);
     this.x = clamped.x;
     this.y = clamped.y;
+    return pulseDamage;
+  }
+
+  private updateJellyfishPulse(dt: number, playerX: number, playerY: number): number {
+    if (this.stingState === 'idle') {
+      this.stingCooldown -= dt;
+      const distToPlayer = Math.hypot(playerX - this.x, playerY - this.y);
+      if (this.stingCooldown <= 0 && distToPlayer <= 240) {
+        this.stingState = 'telegraph';
+        this.stingTimer = 0.65;
+      }
+      return 0;
+    }
+
+    if (this.stingState === 'telegraph') {
+      this.stingTimer -= dt;
+      if (this.stingTimer <= 0) {
+        this.stingState = 'pulse';
+        this.stingTimer = 0.25;
+        const distToPlayer = Math.hypot(playerX - this.x, playerY - this.y);
+        if (distToPlayer <= this.stingRadius + 10) {
+          return this.damage;
+        }
+      }
+      return 0;
+    }
+
+    this.stingTimer -= dt;
+    if (this.stingTimer <= 0) {
+      this.stingState = 'idle';
+      this.stingCooldown = 2.8;
+    }
+    return 0;
   }
 
   private updateBossBehavior(dt: number, playerX: number, playerY: number, arena: Arena): void {
@@ -241,6 +284,29 @@ export class Enemy {
    * Renderiza o sprite 2D do inimigo (ou fallback vetorial enquanto carrega).
    */
   public render(ctx: CanvasRenderingContext2D, assets?: AssetLoader): void {
+    // Pulso urticante da Água-viva (aviso e explosão)
+    if (this.type === 'jellyfish' && this.stingState !== 'idle') {
+      ctx.save();
+      if (this.stingState === 'telegraph') {
+        ctx.strokeStyle = 'rgba(214, 188, 250, 0.72)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.stingRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        const alpha = Math.max(0, this.stingTimer / 0.25);
+        ctx.fillStyle = `rgba(183, 148, 244, ${0.38 * alpha})`;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.stingRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(233, 216, 253, ${0.9 * alpha})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Linha de aviso antes da investida do Boss
     if (this.isBoss && this.dashState === 'telegraph') {
       ctx.save();
