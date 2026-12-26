@@ -16,6 +16,22 @@ interface CardBounds {
   h: number;
 }
 
+interface ActionButton extends CardBounds {
+  action: () => void;
+}
+
+interface PickupToast {
+  text: string;
+  color: string;
+  timer: number;
+  duration: number;
+}
+
+const PIXEL_FONT = '"Silkscreen", monospace';
+const REPO_URL = 'https://github.com/MWillian/Polychaeta-Survivors';
+
+type GameScreenState = 'menu' | 'playing' | 'paused' | 'gameover' | 'victory';
+
 /**
  * Núcleo do jogo: gerencia o Canvas responsivo, loop requestAnimationFrame e estado principal.
  */
@@ -31,14 +47,18 @@ export class Game {
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
   private drops: Drop[] = [];
+  private activeBoss: Enemy | null = null;
 
   private rafId = 0;
   private lastTime = 0;
   private fps = 0;
   private elapsedSeconds = 0;
-  private isGameOver = false;
+  private kills = 0;
+  private state: GameScreenState = 'menu';
   private levelUpChoices: UpgradeOption[] | null = null;
   private levelUpCardBounds: CardBounds[] = [];
+  private overlayButtons: ActionButton[] = [];
+  private pickupToasts: PickupToast[] = [];
 
   private readonly keys = new Set<string>();
 
@@ -96,8 +116,29 @@ export class Game {
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     const key = event.key.toLowerCase();
 
-    if (key === 'r' && this.isGameOver) {
-      this.restart();
+    if (this.state === 'menu') {
+      if (key === 'enter' || key === ' ') {
+        this.startNewRun();
+      }
+      return;
+    }
+
+    if (this.state === 'gameover' || this.state === 'victory') {
+      if (key === 'r' || key === 'enter') {
+        this.startNewRun();
+      }
+      return;
+    }
+
+    if (key === 'escape' || key === 'p') {
+      if (!this.levelUpChoices) {
+        this.state = this.state === 'playing' ? 'paused' : 'playing';
+        this.keys.clear();
+      }
+      return;
+    }
+
+    if (this.state !== 'playing') {
       return;
     }
 
@@ -107,7 +148,7 @@ export class Game {
     }
 
     // Hotbar manual estilo Tibia (teclas 1 a 4)
-    if (!this.isGameOver && (key === '1' || key === '2' || key === '3' || key === '4')) {
+    if (key === '1' || key === '2' || key === '3' || key === '4') {
       this.abilities.triggerHotkey(
         key,
         this.player,
@@ -123,20 +164,30 @@ export class Game {
   };
 
   private readonly handleCanvasClick = (event: MouseEvent): void => {
-    if (!this.levelUpChoices) return;
-
     const rect = this.canvas.getBoundingClientRect();
     const clickX = event.clientX - rect.left;
     const clickY = event.clientY - rect.top;
 
-    for (let i = 0; i < this.levelUpCardBounds.length; i++) {
-      const b = this.levelUpCardBounds[i];
-      if (clickX >= b.x && clickX <= b.x + b.w && clickY >= b.y && clickY <= b.y + b.h) {
-        const choice = this.levelUpChoices[i];
-        if (choice) {
-          this.selectUpgrade(choice);
+    if (this.levelUpChoices && this.state === 'playing') {
+      for (let i = 0; i < this.levelUpCardBounds.length; i++) {
+        const b = this.levelUpCardBounds[i];
+        if (clickX >= b.x && clickX <= b.x + b.w && clickY >= b.y && clickY <= b.y + b.h) {
+          const choice = this.levelUpChoices[i];
+          if (choice) {
+            this.selectUpgrade(choice);
+          }
+          return;
         }
-        return;
+      }
+      return;
+    }
+
+    if (this.state !== 'playing') {
+      for (const btn of this.overlayButtons) {
+        if (clickX >= btn.x && clickX <= btn.x + btn.w && clickY >= btn.y && clickY <= btn.y + btn.h) {
+          btn.action();
+          return;
+        }
       }
     }
   };
@@ -148,24 +199,38 @@ export class Game {
   }
 
   private readonly onEnemyKilled = (enemy: Enemy): void => {
-    this.effects.spawnBurst(enemy.x, enemy.y, enemy.particleColor, 9);
+    this.kills += 1;
+    this.effects.spawnBurst(enemy.x, enemy.y, enemy.particleColor, enemy.isBoss ? 24 : 9);
+
+    if (enemy.isBoss) {
+      this.activeBoss = null;
+      this.state = 'victory';
+      this.keys.clear();
+      return;
+    }
+
     this.drops.push(new Drop('xp', enemy.x, enemy.y, enemy.xpValue));
     if (Math.random() < 0.12) {
       this.drops.push(new Drop('heal', enemy.x + 8, enemy.y + 8, 20));
     }
   };
 
-  private restart(): void {
+  private startNewRun(): void {
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
     this.enemies = [];
     this.drops = [];
+    this.activeBoss = null;
     this.spawner.reset();
     this.abilities.reset();
     this.effects.reset();
     this.elapsedSeconds = 0;
-    this.isGameOver = false;
+    this.kills = 0;
+    this.state = 'playing';
     this.levelUpChoices = null;
     this.levelUpCardBounds = [];
+    this.overlayButtons = [];
+    this.pickupToasts = [];
+    this.keys.clear();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
   }
 
@@ -190,7 +255,7 @@ export class Game {
   };
 
   private update(dt: number): void {
-    if (this.isGameOver || this.levelUpChoices) {
+    if (this.state !== 'playing' || this.levelUpChoices) {
       return;
     }
 
@@ -208,7 +273,17 @@ export class Game {
 
     this.abilities.update(dt, this.player, this.enemies, this.arena, this.effects, this.onEnemyKilled);
     this.effects.update(dt);
-    this.spawner.update(dt, this.elapsedSeconds, this.enemies, this.camera, this.arena);
+
+    const spawnedBoss = this.spawner.update(
+      dt,
+      this.elapsedSeconds,
+      this.enemies,
+      this.camera,
+      this.arena
+    );
+    if (spawnedBoss) {
+      this.activeBoss = spawnedBoss;
+    }
 
     for (const enemy of this.enemies) {
       let targetX = this.player.x;
@@ -228,12 +303,21 @@ export class Game {
 
     resolveEnemySeparation(this.enemies, this.arena);
 
+    // Atualiza popups de coleta
+    for (let i = this.pickupToasts.length - 1; i >= 0; i--) {
+      this.pickupToasts[i].timer -= dt;
+      if (this.pickupToasts[i].timer <= 0) {
+        this.pickupToasts.splice(i, 1);
+      }
+    }
+
     // Atualiza e coleta drops
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const drop = this.drops[i];
       if (drop.update(dt, this.player)) {
         this.drops.splice(i, 1);
         if (drop.kind === 'xp') {
+          this.pushPickupToast(`+${drop.value} XP (Plâncton)`, '#f6e05e');
           const leveledUp = this.player.gainXp(drop.value);
           if (leveledUp && !this.levelUpChoices) {
             const choices = this.abilities.getUpgradeChoices(3);
@@ -242,6 +326,7 @@ export class Game {
             }
           }
         } else {
+          this.pushPickupToast(`+${drop.value} HP (Esponja)`, '#48bb78');
           this.player.heal(drop.value);
         }
       }
@@ -251,11 +336,19 @@ export class Game {
     if (hitEnemy && !this.player.isInvulnerable) {
       this.player.takeDamage(hitEnemy.damage);
       if (this.player.hp <= 0) {
-        this.isGameOver = true;
+        this.state = 'gameover';
+        this.keys.clear();
       }
     }
 
     this.camera.follow(this.player.x, this.player.y, this.arena.width, this.arena.height, dt);
+  }
+
+  private pushPickupToast(text: string, color: string): void {
+    this.pickupToasts.unshift({ text, color, timer: 1.6, duration: 1.6 });
+    if (this.pickupToasts.length > 3) {
+      this.pickupToasts.length = 3;
+    }
   }
 
   private render(): void {
@@ -282,65 +375,254 @@ export class Game {
 
     ctx.restore();
 
-    // HUD mínima de verificação (Etapa 4)
-    ctx.fillStyle = 'rgba(7, 21, 33, 0.82)';
-    ctx.fillRect(14, 14, 396, 136);
+    this.overlayButtons = [];
+
+    if (this.state === 'menu') {
+      this.renderMenuOverlay(ctx, camera.viewWidth, camera.viewHeight);
+      return;
+    }
+
+    this.renderHud(ctx, camera.viewWidth, camera.viewHeight);
+
+    if (this.levelUpChoices && this.state === 'playing') {
+      this.renderLevelUpModal(ctx, camera.viewWidth, camera.viewHeight, this.levelUpChoices);
+    } else if (this.state === 'paused') {
+      this.renderPauseOverlay(ctx, camera.viewWidth, camera.viewHeight);
+    } else if (this.state === 'gameover') {
+      this.renderEndOverlay(ctx, camera.viewWidth, camera.viewHeight, false);
+    } else if (this.state === 'victory') {
+      this.renderEndOverlay(ctx, camera.viewWidth, camera.viewHeight, true);
+    }
+  }
+
+  private renderHud(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    // Painel de status (canto superior esquerdo)
+    ctx.fillStyle = 'rgba(7, 21, 33, 0.84)';
+    ctx.fillRect(14, 14, 460, 146);
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = 'bold 17px monospace';
-    ctx.fillText(`Polychaeta-Survivors — Etapa 4`, 26, 38);
-    ctx.font = '15px monospace';
+    ctx.font = `bold 17px ${PIXEL_FONT}`;
+    ctx.fillText('Polychaeta-Survivors', 26, 38);
+    ctx.font = `14px ${PIXEL_FONT}`;
     ctx.fillText(
-      `Tempo: ${this.formatTime(this.elapsedSeconds)} | FPS: ${this.fps} | Inimigos: ${this.enemies.length}`,
+      `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
       26,
-      60
+      62
     );
     ctx.fillText(
-      `Nível: ${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | Seg: ${this.player.getSegmentCount()}`,
+      `Nível: ${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | FPS: ${this.fps}`,
       26,
-      82
+      84
     );
 
     // Barra de HP (verde)
     const hpRatio = this.player.hp / this.player.maxHp;
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, 94, 370, 14);
+    ctx.fillRect(26, 98, 434, 15);
     ctx.fillStyle = '#48bb78';
-    ctx.fillRect(26, 94, 370 * hpRatio, 14);
+    ctx.fillRect(26, 98, 434 * hpRatio, 15);
 
     // Barra de XP (amarela)
     const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, 116, 370, 12);
+    ctx.fillRect(26, 122, 434, 13);
     ctx.fillStyle = '#f6e05e';
-    ctx.fillRect(26, 116, 370 * xpRatio, 12);
+    ctx.fillRect(26, 122, 434 * xpRatio, 13);
 
-    this.renderHotbar(ctx, camera.viewWidth, camera.viewHeight);
+    // Barra de vida do Boss (topo central)
+    let toastStartY = 20;
+    if (this.activeBoss && this.activeBoss.hp > 0) {
+      const barW = Math.min(480, viewW - 80);
+      const barX = (viewW - barW) / 2;
+      const barY = 18;
+      const bossRatio = Math.max(0, this.activeBoss.hp / this.activeBoss.maxHp);
 
-    if (this.levelUpChoices) {
-      this.renderLevelUpModal(ctx, camera.viewWidth, camera.viewHeight, this.levelUpChoices);
-    }
-
-    if (this.isGameOver) {
-      ctx.fillStyle = 'rgba(7, 21, 33, 0.78)';
-      ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
-      ctx.fillStyle = '#ff7b72';
-      ctx.font = 'bold 40px monospace';
+      ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
+      ctx.fillRect(barX - 10, barY - 6, barW + 20, 46);
+      ctx.fillStyle = '#f6e05e';
+      ctx.font = `bold 14px ${PIXEL_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('VOCÊ FOI DEVORADO!', camera.viewWidth / 2, camera.viewHeight / 2 - 14);
-      ctx.fillStyle = '#e6f6ff';
-      ctx.font = '19px monospace';
       ctx.fillText(
-        `Sobreviveu por ${this.formatTime(this.elapsedSeconds)} — Pressione R para reiniciar`,
-        camera.viewWidth / 2,
-        camera.viewHeight / 2 + 26
+        `CHEFE: BLÊNIO (${Math.ceil(this.activeBoss.hp)} / ${this.activeBoss.maxHp})`,
+        viewW / 2,
+        barY + 12
       );
       ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#2d1a22';
+      ctx.fillRect(barX, barY + 20, barW, 14);
+      ctx.fillStyle = '#e53e3e';
+      ctx.fillRect(barX, barY + 20, barW * bossRatio, 14);
+      ctx.strokeStyle = '#f6e05e';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(barX, barY + 20, barW, 14);
+
+      toastStartY = 74;
     }
+
+    // Popups de coleta no topo central
+    this.renderPickupToasts(ctx, viewW, toastStartY);
+
+    this.renderHotbar(ctx, viewW, viewH);
+  }
+
+  private renderPickupToasts(ctx: CanvasRenderingContext2D, viewW: number, startY: number): void {
+    ctx.font = `bold 15px ${PIXEL_FONT}`;
+    ctx.textAlign = 'center';
+
+    this.pickupToasts.forEach((toast, idx) => {
+      const alpha = Math.min(1, (toast.timer / toast.duration) * 1.4);
+      const y = startY + idx * 32;
+      const textW = ctx.measureText(toast.text).width;
+      const boxW = textW + 26;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
+      ctx.fillRect(viewW / 2 - boxW / 2, y, boxW, 26);
+      ctx.strokeStyle = toast.color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(viewW / 2 - boxW / 2, y, boxW, 26);
+      ctx.fillStyle = toast.color;
+      ctx.fillText(toast.text, viewW / 2, y + 18);
+      ctx.restore();
+    });
+
+    ctx.textAlign = 'left';
+  }
+
+  private renderMenuOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.86)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#64ffda';
+    ctx.font = `bold 44px ${PIXEL_FONT}`;
+    ctx.fillText('POLYCHAETA-SURVIVORS', viewW / 2, viewH / 2 - 120);
+
+    ctx.fillStyle = '#ff9e8a';
+    ctx.font = `bold 17px ${PIXEL_FONT}`;
+    ctx.fillText('Sobreviva no Recife de Esponjas e derrote o Blênio (03:00)', viewW / 2, viewH / 2 - 74);
+
+    ctx.fillStyle = '#cbe4f2';
+    ctx.font = `14px ${PIXEL_FONT}`;
+    ctx.fillText('WASD / Setas: Mover  |  Tecla 1: Faringe Eversível  |  Skills 2-4: Automáticas', viewW / 2, viewH / 2 - 26);
+    ctx.fillText('ESC ou P: Pausar  |  Escolha evoluções clicando nos cards', viewW / 2, viewH / 2 + 4);
+    ctx.textAlign = 'left';
+
+    this.drawActionButton(ctx, viewW / 2 - 150, viewH / 2 + 46, 300, 60, 'INICIAR PARTIDA', '#38b2ac', () => {
+      this.startNewRun();
+    });
+
+    // Créditos e link clicável do repositório
+    const repoLabel = 'Feito por MWillian • GitHub: Polychaeta-Survivors';
+    ctx.font = `13px ${PIXEL_FONT}`;
+    const linkW = ctx.measureText(repoLabel).width + 24;
+    const linkX = viewW / 2 - linkW / 2;
+    const linkY = viewH - 54;
+
+    this.overlayButtons.push({
+      x: linkX,
+      y: linkY,
+      w: linkW,
+      h: 32,
+      action: () => {
+        window.open(REPO_URL, '_blank', 'noopener,noreferrer');
+      },
+    });
+
+    ctx.fillStyle = 'rgba(15, 45, 61, 0.75)';
+    ctx.fillRect(linkX, linkY, linkW, 32);
+    ctx.strokeStyle = '#4a6b82';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(linkX, linkY, linkW, 32);
+    ctx.fillStyle = '#64ffda';
+    ctx.textAlign = 'center';
+    ctx.fillText(repoLabel, viewW / 2, linkY + 21);
+    ctx.textAlign = 'left';
+  }
+
+  private renderPauseOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.78)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f6e05e';
+    ctx.font = `bold 38px ${PIXEL_FONT}`;
+    ctx.fillText('JOGO PAUSADO', viewW / 2, viewH / 2 - 90);
+    ctx.textAlign = 'left';
+
+    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 - 35, 280, 56, 'CONTINUAR', '#38b2ac', () => {
+      this.state = 'playing';
+    });
+
+    this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 38, 280, 56, 'REINICIAR', '#e53e3e', () => {
+      this.startNewRun();
+    });
+  }
+
+  private renderEndOverlay(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    victory: boolean
+  ): void {
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.84)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = victory ? '#64ffda' : '#ff7b72';
+    ctx.font = `bold 40px ${PIXEL_FONT}`;
+    ctx.fillText(victory ? 'VITÓRIA NO RECIFE!' : 'VOCÊ FOI DEVORADO!', viewW / 2, viewH / 2 - 80);
+
+    ctx.fillStyle = '#e6f6ff';
+    ctx.font = `17px ${PIXEL_FONT}`;
+    ctx.fillText(
+      `Tempo: ${this.formatTime(this.elapsedSeconds)}  |  Nível: ${this.player.level}  |  Abates: ${this.kills}`,
+      viewW / 2,
+      viewH / 2 - 30
+    );
+    ctx.textAlign = 'left';
+
+    this.drawActionButton(
+      ctx,
+      viewW / 2 - 155,
+      viewH / 2 + 20,
+      310,
+      58,
+      'JOGAR NOVAMENTE (R)',
+      victory ? '#38b2ac' : '#e53e3e',
+      () => this.startNewRun()
+    );
+  }
+
+  private drawActionButton(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    label: string,
+    color: string,
+    action: () => void
+  ): void {
+    this.overlayButtons.push({ x, y, w, h, action });
+
+    ctx.fillStyle = '#0f2d3d';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `bold 17px ${PIXEL_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 6);
+    ctx.textAlign = 'left';
   }
 
   private renderHotbar(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
-    const slotW = 144;
-    const slotH = 66;
+    const slotW = Math.min(220, Math.floor((viewW - 80) / 4));
+    const slotH = 74;
     const gap = 12;
     const totalW = slotW * 4 + gap * 3;
     const startX = (viewW - totalW) / 2;
@@ -351,7 +633,7 @@ export class Game {
       const y = startY;
       const unlocked = skill.level > 0;
 
-      ctx.fillStyle = unlocked ? 'rgba(13, 42, 62, 0.9)' : 'rgba(13, 25, 36, 0.75)';
+      ctx.fillStyle = unlocked ? 'rgba(13, 42, 62, 0.92)' : 'rgba(13, 25, 36, 0.78)';
       ctx.fillRect(x, y, slotW, slotH);
       ctx.strokeStyle = unlocked
         ? skill.cooldownRemaining > 0
@@ -362,20 +644,22 @@ export class Game {
       ctx.strokeRect(x, y, slotW, slotH);
 
       ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
-      ctx.font = 'bold 14px monospace';
+      ctx.font = `bold 13px ${PIXEL_FONT}`;
       const tag = skill.autoCast ? 'AUTO' : skill.hotkey;
       ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
 
-      ctx.font = '13px monospace';
-      ctx.fillText(skill.name.slice(0, 15), x + 10, y + 44);
+      ctx.font = `12px ${PIXEL_FONT}`;
+      ctx.fillText(skill.name, x + 10, y + 46);
 
       if (unlocked && skill.cooldownRemaining > 0) {
         const ratio = Math.min(1, skill.cooldownRemaining / (skill.baseCooldown * this.player.cooldownMultiplier));
         ctx.fillStyle = 'rgba(7, 21, 33, 0.65)';
         ctx.fillRect(x, y + slotH * (1 - ratio), slotW, slotH * ratio);
         ctx.fillStyle = '#ffd166';
-        ctx.font = 'bold 15px monospace';
-        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + 48, y + 58);
+        ctx.font = `bold 15px ${PIXEL_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + slotW / 2, y + slotH - 10);
+        ctx.textAlign = 'left';
       }
     });
   }
@@ -386,24 +670,24 @@ export class Game {
     viewH: number,
     choices: UpgradeOption[]
   ): void {
-    ctx.fillStyle = 'rgba(5, 16, 26, 0.82)';
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.84)';
     ctx.fillRect(0, 0, viewW, viewH);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = 'bold 32px monospace';
-    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 155);
+    ctx.font = `bold 36px ${PIXEL_FONT}`;
+    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 195);
     ctx.fillStyle = '#b8d8e8';
-    ctx.font = '16px monospace';
-    ctx.fillText('Clique em uma das opções abaixo para evoluir', viewW / 2, viewH / 2 - 122);
+    ctx.font = `17px ${PIXEL_FONT}`;
+    ctx.fillText('Clique em uma das opções abaixo para evoluir', viewW / 2, viewH / 2 - 156);
     ctx.textAlign = 'left';
 
-    const cardW = 310;
-    const cardH = 205;
-    const gap = 20;
+    const gap = 22;
+    const cardW = Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
+    const cardH = 275;
     const totalW = choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH / 2 - 95;
+    const startY = viewH / 2 - 120;
 
     this.levelUpCardBounds = [];
 
@@ -422,20 +706,20 @@ export class Game {
       ctx.fillStyle = theme.bg;
       ctx.fillRect(x, y, cardW, cardH);
       ctx.strokeStyle = theme.border;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.strokeRect(x, y, cardW, cardH);
 
       ctx.fillStyle = theme.badge;
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText(choice.subtitle, x + 16, y + 28);
+      ctx.font = `bold 14px ${PIXEL_FONT}`;
+      ctx.fillText(choice.subtitle, x + 20, y + 34);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 17px monospace';
-      const afterTitleY = this.drawWrappedText(ctx, choice.title, x + 16, y + 58, cardW - 32, 22);
+      ctx.font = `bold 20px ${PIXEL_FONT}`;
+      const afterTitleY = this.drawWrappedText(ctx, choice.title, x + 20, y + 72, cardW - 40, 26);
 
       ctx.fillStyle = '#cbe4f2';
-      ctx.font = '14px monospace';
-      this.drawWrappedText(ctx, choice.description, x + 16, afterTitleY + 12, cardW - 32, 20);
+      ctx.font = `16px ${PIXEL_FONT}`;
+      this.drawWrappedText(ctx, choice.description, x + 20, afterTitleY + 14, cardW - 40, 24);
     });
   }
 

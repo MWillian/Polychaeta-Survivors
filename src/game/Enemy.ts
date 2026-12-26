@@ -1,7 +1,7 @@
 import type { Arena } from './Arena';
 import type { AssetLoader } from './AssetLoader';
 
-export type EnemyType = 'copepod' | 'crab' | 'nemertean' | 'jellyfish';
+export type EnemyType = 'copepod' | 'crab' | 'nemertean' | 'jellyfish' | 'blenny-boss';
 
 export interface EnemyConfig {
   type: EnemyType;
@@ -55,6 +55,16 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
     xpValue: 8,
     particleColor: '#b794f4',
   },
+  'blenny-boss': {
+    type: 'blenny-boss',
+    label: 'CHEFE: Blênio',
+    radius: 36,
+    maxHp: 900,
+    speed: 95,
+    damage: 25,
+    xpValue: 100,
+    particleColor: '#f6e05e',
+  },
 };
 
 /**
@@ -76,11 +86,20 @@ export class Enemy {
   public angle = 0;
   public hitFlashTimer = 0;
   public slowTimer = 0;
+  public readonly isBoss: boolean;
   private animTime = Math.random() * Math.PI * 2;
+
+  // Estado de investida telegrafada exclusiva do Boss
+  private dashCooldown = 3.5;
+  private dashState: 'chase' | 'telegraph' | 'dashing' = 'chase';
+  private dashTimer = 0;
+  private dashDirX = 1;
+  private dashDirY = 0;
 
   constructor(type: EnemyType, x: number, y: number) {
     const cfg = ENEMY_CONFIGS[type];
     this.type = type;
+    this.isBoss = type === 'blenny-boss';
     this.label = cfg.label;
     this.x = x;
     this.y = y;
@@ -122,6 +141,11 @@ export class Enemy {
     }
     if (this.slowTimer > 0) {
       this.slowTimer = Math.max(0, this.slowTimer - dt);
+    }
+
+    if (this.isBoss) {
+      this.updateBossBehavior(dt, playerX, playerY, arena);
+      return;
     }
 
     let targetX = playerX;
@@ -166,10 +190,70 @@ export class Enemy {
     this.y = clamped.y;
   }
 
+  private updateBossBehavior(dt: number, playerX: number, playerY: number, arena: Arena): void {
+    const dx = playerX - this.x;
+    const dy = playerY - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (this.dashState === 'chase') {
+      this.dashCooldown -= dt;
+      if (this.dashCooldown <= 0 && dist <= 460 && dist > 10) {
+        this.dashState = 'telegraph';
+        this.dashTimer = 0.85;
+        this.dashDirX = dx / dist;
+        this.dashDirY = dy / dist;
+        this.angle = Math.atan2(this.dashDirY, this.dashDirX);
+        return;
+      }
+
+      if (dist > 0.001) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const effectiveSpeed = this.slowTimer > 0 ? this.speed * 0.65 : this.speed;
+        this.angle = Math.atan2(ny, nx);
+        this.x += nx * effectiveSpeed * dt;
+        this.y += ny * effectiveSpeed * dt;
+      }
+    } else if (this.dashState === 'telegraph') {
+      this.dashTimer -= dt;
+      if (this.dashTimer <= 0) {
+        this.dashState = 'dashing';
+        this.dashTimer = 0.45;
+      }
+    } else if (this.dashState === 'dashing') {
+      this.dashTimer -= dt;
+      const dashSpeed = 480;
+      this.x += this.dashDirX * dashSpeed * dt;
+      this.y += this.dashDirY * dashSpeed * dt;
+
+      if (this.dashTimer <= 0) {
+        this.dashState = 'chase';
+        this.dashCooldown = 4.2;
+      }
+    }
+
+    const clamped = arena.clampPosition(this.x, this.y, this.radius);
+    this.x = clamped.x;
+    this.y = clamped.y;
+  }
+
   /**
    * Renderiza o sprite 2D do inimigo (ou fallback vetorial enquanto carrega).
    */
   public render(ctx: CanvasRenderingContext2D, assets?: AssetLoader): void {
+    // Linha de aviso antes da investida do Boss
+    if (this.isBoss && this.dashState === 'telegraph') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 99, 99, 0.78)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(this.x + this.dashDirX * 260, this.y + this.dashDirY * 260);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(this.x, this.y);
 
@@ -220,6 +304,9 @@ export class Enemy {
       case 'jellyfish':
         this.drawJellyfish(ctx);
         break;
+      case 'blenny-boss':
+        this.drawBossFallback(ctx);
+        break;
     }
 
     this.drawFloatingName(ctx);
@@ -228,13 +315,24 @@ export class Enemy {
 
   private drawFloatingName(ctx: CanvasRenderingContext2D): void {
     const labelY = -this.radius - 10;
-    ctx.font = 'bold 11px monospace';
+    ctx.font = this.isBoss ? 'bold 13px "Silkscreen", monospace' : 'bold 11px "Silkscreen", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
     ctx.fillText(this.label, 1, labelY + 1);
-    ctx.fillStyle = '#e6f6ff';
+    ctx.fillStyle = this.isBoss ? '#f6e05e' : '#e6f6ff';
     ctx.fillText(this.label, 0, labelY);
     ctx.textAlign = 'left';
+  }
+
+  private drawBossFallback(ctx: CanvasRenderingContext2D): void {
+    ctx.rotate(this.angle);
+    ctx.fillStyle = '#48bb78';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, this.radius * 1.15, this.radius * 0.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f6e05e';
+    ctx.lineWidth = 3;
+    ctx.stroke();
   }
 
   private drawCopepod(ctx: CanvasRenderingContext2D): void {

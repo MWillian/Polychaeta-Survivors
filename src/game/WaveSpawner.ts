@@ -8,9 +8,12 @@ import { Enemy, type EnemyType } from './Enemy';
 export class WaveSpawner {
   private spawnTimer = 0.8;
   private readonly maxActiveEnemies = 60;
+  public readonly bossSpawnSeconds = 180;
+  private bossSpawned = false;
 
   public reset(): void {
     this.spawnTimer = 0.8;
+    this.bossSpawned = false;
   }
 
   public update(
@@ -19,14 +22,22 @@ export class WaveSpawner {
     enemies: Enemy[],
     camera: Camera2D,
     arena: Arena
-  ): void {
+  ): Enemy | null {
+    let spawnedBoss: Enemy | null = null;
+    if (!this.bossSpawned && elapsedSeconds >= this.bossSpawnSeconds) {
+      this.bossSpawned = true;
+      const bossPos = this.pickSpawnPosition(camera, arena);
+      spawnedBoss = new Enemy('blenny-boss', bossPos.x, bossPos.y);
+      enemies.push(spawnedBoss);
+    }
+
     if (enemies.length >= this.maxActiveEnemies) {
-      return;
+      return spawnedBoss;
     }
 
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) {
-      return;
+      return spawnedBoss;
     }
 
     // Intervalo diminui gradualmente com o tempo de partida
@@ -40,6 +51,8 @@ export class WaveSpawner {
       const pos = this.pickSpawnPosition(camera, arena);
       enemies.push(new Enemy(type, pos.x, pos.y));
     }
+
+    return spawnedBoss;
   }
 
   private pickEnemyType(elapsedSeconds: number): EnemyType {

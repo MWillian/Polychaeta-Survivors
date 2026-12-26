@@ -94,7 +94,7 @@ export class EffectsManager {
     }
     ctx.globalAlpha = 1;
 
-    ctx.font = 'bold 19px monospace';
+    ctx.font = 'bold 20px "Silkscreen", monospace';
     ctx.textAlign = 'center';
     for (const t of this.texts) {
       const alpha = Math.max(0, t.timer / t.duration);
