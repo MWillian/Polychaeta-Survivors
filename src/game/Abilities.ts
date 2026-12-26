@@ -2,6 +2,7 @@ import type { Arena } from './Arena';
 import type { EffectsManager } from './Effects';
 import type { Enemy } from './Enemy';
 import type { PolychaetePlayer } from './PolychaetePlayer';
+import type { SoundManager } from './SoundManager';
 
 export type ActiveSkillId = 'pharynx' | 'chaetae' | 'stolon' | 'bioluminescence';
 export type PassiveId = 'parapodia' | 'cuticle' | 'antennae' | 'metameria';
@@ -197,6 +198,7 @@ export class AbilityManager {
     enemies: Enemy[],
     arena: Arena,
     effects: EffectsManager,
+    sounds: SoundManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): boolean {
     const skill = this.actives.find((s) => s.hotkey === hotkey);
@@ -204,7 +206,7 @@ export class AbilityManager {
       return false;
     }
 
-    return this.executeSkill(skill, player, enemies, arena, effects, onEnemyKilled);
+    return this.executeSkill(skill, player, enemies, arena, effects, sounds, onEnemyKilled);
   }
 
   private executeSkill(
@@ -213,22 +215,27 @@ export class AbilityManager {
     enemies: Enemy[],
     arena: Arena,
     effects: EffectsManager,
+    sounds: SoundManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): boolean {
     skill.cooldownRemaining = skill.baseCooldown * player.cooldownMultiplier;
 
     switch (skill.id) {
       case 'pharynx':
+        sounds.playShoot();
         this.castPharynx(skill.level, player, enemies, arena, effects, onEnemyKilled);
         break;
       case 'chaetae':
+        sounds.playAutoSkill();
         this.castChaetae(skill.level, player);
         break;
       case 'stolon':
+        sounds.playAutoSkill();
         this.castStolon(skill.level, player);
         break;
       case 'bioluminescence':
-        this.castBioluminescence(skill.level, player, enemies, effects, onEnemyKilled);
+        sounds.playAutoSkill();
+        this.castBioluminescence(skill.level, player, enemies, effects, sounds, onEnemyKilled);
         break;
     }
 
@@ -241,6 +248,7 @@ export class AbilityManager {
     enemies: Enemy[],
     arena: Arena,
     effects: EffectsManager,
+    sounds: SoundManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
     // Atualiza cooldowns e dispara habilidades automáticas (autoCast)
@@ -249,7 +257,7 @@ export class AbilityManager {
         skill.cooldownRemaining = Math.max(0, skill.cooldownRemaining - dt);
       }
       if (skill.autoCast && skill.level > 0 && skill.cooldownRemaining <= 0) {
-        this.executeSkill(skill, player, enemies, arena, effects, onEnemyKilled);
+        this.executeSkill(skill, player, enemies, arena, effects, sounds, onEnemyKilled);
       }
     }
 
@@ -277,6 +285,7 @@ export class AbilityManager {
         const hitDist = e.radius + p.radius;
         if (distSq <= hitDist * hitDist) {
           p.hitEnemies.add(e);
+          sounds.playHit();
           effects.spawnDamageNumber(e.x, e.y, p.damage, p.color);
           const killed = e.takeDamage(p.damage);
           if (killed) {
@@ -326,6 +335,7 @@ export class AbilityManager {
           const e = enemies[j];
           const dist = Math.hypot(e.x - s.x, e.y - s.y);
           if (dist <= s.explosionRadius + e.radius) {
+            sounds.playHit();
             effects.spawnDamageNumber(e.x, e.y, s.damage, '#ff9e8a');
             const killed = e.takeDamage(s.damage);
             if (killed) {
@@ -619,6 +629,7 @@ export class AbilityManager {
     player: PolychaetePlayer,
     enemies: Enemy[],
     effects: EffectsManager,
+    sounds: SoundManager,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
     const maxRadius = (165 + level * 22) * player.rangeMultiplier;
@@ -638,6 +649,7 @@ export class AbilityManager {
       const dist = Math.hypot(e.x - player.x, e.y - player.y);
       if (dist <= maxRadius + e.radius) {
         e.slowTimer = 2.5;
+        sounds.playHit();
         effects.spawnDamageNumber(e.x, e.y, damage, '#64ffda');
         const killed = e.takeDamage(damage);
         if (killed) {

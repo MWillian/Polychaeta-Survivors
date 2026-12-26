@@ -8,6 +8,7 @@ import { EffectsManager } from './Effects';
 import { Enemy, type EnemyType } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { SandboxPanel } from './SandboxPanel';
+import { SoundManager } from './SoundManager';
 import { WaveSpawner } from './WaveSpawner';
 
 interface CardBounds {
@@ -45,6 +46,7 @@ export class Game {
   private readonly spawner: WaveSpawner;
   private readonly abilities: AbilityManager;
   private readonly effects: EffectsManager;
+  private readonly sounds: SoundManager;
   private readonly sandboxPanel: SandboxPanel;
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
@@ -81,6 +83,7 @@ export class Game {
     this.spawner = new WaveSpawner();
     this.abilities = new AbilityManager();
     this.effects = new EffectsManager();
+    this.sounds = new SoundManager();
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
     this.sandboxPanel = new SandboxPanel({
       onSpawnEnemy: (type, count) => this.spawnSandboxEnemies(type, count),
@@ -135,7 +138,16 @@ export class Game {
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    this.sounds.unlock();
     const key = event.key.toLowerCase();
+
+    if (key === 'm') {
+      const muted = this.sounds.toggleMute();
+      if (this.state === 'playing') {
+        this.pushPickupToast(muted ? 'Som: Mudo' : 'Som: Ativado', '#cbe4f2');
+      }
+      return;
+    }
 
     if (this.state === 'menu') {
       if (key === 'enter' || key === ' ') {
@@ -185,6 +197,7 @@ export class Game {
         this.enemies,
         this.arena,
         this.effects,
+        this.sounds,
         this.onEnemyKilled
       );
       return;
@@ -194,6 +207,7 @@ export class Game {
   };
 
   private readonly handleCanvasClick = (event: MouseEvent): void => {
+    this.sounds.unlock();
     const rect = this.canvas.getBoundingClientRect();
     const clickX = event.clientX - rect.left;
     const clickY = event.clientY - rect.top;
@@ -238,6 +252,7 @@ export class Game {
         this.pushPickupToast('Chefe Blênio derrotado!', '#f6e05e');
         return;
       }
+      this.sounds.playVictory();
       this.state = 'victory';
       this.keys.clear();
       return;
@@ -330,7 +345,15 @@ export class Game {
 
     this.player.update(dt, moveX, moveY, this.arena);
 
-    this.abilities.update(dt, this.player, this.enemies, this.arena, this.effects, this.onEnemyKilled);
+    this.abilities.update(
+      dt,
+      this.player,
+      this.enemies,
+      this.arena,
+      this.effects,
+      this.sounds,
+      this.onEnemyKilled
+    );
     this.effects.update(dt);
 
     if (!this.isSandbox) {
@@ -344,6 +367,7 @@ export class Game {
       if (spawnedBoss) {
         this.activeBoss = spawnedBoss;
         this.bossBannerTimer = 5.5;
+        this.sounds.playBossAlert();
       }
     }
 
@@ -383,15 +407,18 @@ export class Game {
       if (drop.update(dt, this.player)) {
         this.drops.splice(i, 1);
         if (drop.kind === 'xp') {
+          this.sounds.playPickupXp();
           this.pushPickupToast(`+${drop.value} XP (Plâncton)`, '#f6e05e');
           const leveledUp = this.player.gainXp(drop.value);
           if (leveledUp && !this.levelUpChoices) {
             const choices = this.abilities.getUpgradeChoices(3);
             if (choices.length > 0) {
+              this.sounds.playLevelUp();
               this.levelUpChoices = choices;
             }
           }
         } else {
+          this.sounds.playPickupHeal();
           this.pushPickupToast(`+${drop.value} HP (Esponja)`, '#48bb78');
           this.player.heal(drop.value);
         }
@@ -401,11 +428,13 @@ export class Game {
     const hitEnemy = resolvePlayerEnemyCollisions(this.enemies, this.player, this.arena);
     if (hitEnemy && !this.player.isInvulnerable) {
       this.player.takeDamage(hitEnemy.damage);
+      this.sounds.playPlayerHit();
       if (this.player.hp <= 0) {
         if (this.isSandbox) {
           this.player.heal(this.player.maxHp);
           this.pushPickupToast('HP Restaurado (Sandbox)', '#48bb78');
         } else {
+          this.sounds.playGameOver();
           this.state = 'gameover';
           this.keys.clear();
         }
@@ -479,8 +508,11 @@ export class Game {
     ctx.fillRect(14, 14, 460, 146);
     ctx.fillStyle = '#e6f6ff';
     ctx.font = `bold 17px ${PIXEL_FONT}`;
+    const soundTag = this.sounds.isMuted ? 'MUDO' : 'SOM';
     ctx.fillText(
-      this.isSandbox ? 'Polychaeta-Survivors [SANDBOX]' : 'Polychaeta-Survivors',
+      this.isSandbox
+        ? `Polychaeta-Survivors [SANDBOX] • ${soundTag}(M)`
+        : `Polychaeta-Survivors • ${soundTag}(M)`,
       26,
       38
     );
