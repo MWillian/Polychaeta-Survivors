@@ -101,15 +101,8 @@ export class Game {
       return;
     }
 
-    // Seleção de upgrade via teclado (1, 2, 3) durante Level Up
+    // Durante Level Up, a escolha deve ser feita apenas por clique (evita escolha acidental ao apertar 1)
     if (this.levelUpChoices) {
-      if (key === '1' || key === '2' || key === '3') {
-        const index = Number(key) - 1;
-        const choice = this.levelUpChoices[index];
-        if (choice) {
-          this.selectUpgrade(choice);
-        }
-      }
       return;
     }
 
@@ -307,18 +300,18 @@ export class Game {
       82
     );
 
-    // Barra de HP
+    // Barra de HP (verde)
     const hpRatio = this.player.hp / this.player.maxHp;
     ctx.fillStyle = '#1d3549';
     ctx.fillRect(26, 94, 370, 14);
-    ctx.fillStyle = hpRatio > 0.35 ? '#38b2ac' : '#e53e3e';
+    ctx.fillStyle = '#48bb78';
     ctx.fillRect(26, 94, 370 * hpRatio, 14);
 
-    // Barra de XP
+    // Barra de XP (amarela)
     const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
     ctx.fillStyle = '#1d3549';
     ctx.fillRect(26, 116, 370, 12);
-    ctx.fillStyle = '#64ffda';
+    ctx.fillStyle = '#f6e05e';
     ctx.fillRect(26, 116, 370 * xpRatio, 12);
 
     this.renderHotbar(ctx, camera.viewWidth, camera.viewHeight);
@@ -402,40 +395,47 @@ export class Game {
     ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 155);
     ctx.fillStyle = '#b8d8e8';
     ctx.font = '16px monospace';
-    ctx.fillText('Clique em uma opção ou pressione 1, 2 ou 3', viewW / 2, viewH / 2 - 122);
+    ctx.fillText('Clique em uma das opções abaixo para evoluir', viewW / 2, viewH / 2 - 122);
     ctx.textAlign = 'left';
 
-    const cardW = 285;
-    const cardH = 175;
+    const cardW = 310;
+    const cardH = 205;
     const gap = 20;
     const totalW = choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH / 2 - 85;
+    const startY = viewH / 2 - 95;
 
     this.levelUpCardBounds = [];
+
+    const cardThemes = {
+      unlock: { bg: '#262413', border: '#f6e05e', badge: '#f6e05e' },
+      evolution: { bg: '#2b1922', border: '#ff7b72', badge: '#ff9e8a' },
+      passive: { bg: '#0f2d3d', border: '#64ffda', badge: '#64ffda' },
+    } as const;
 
     choices.forEach((choice, idx) => {
       const x = startX + idx * (cardW + gap);
       const y = startY;
       this.levelUpCardBounds.push({ x, y, w: cardW, h: cardH });
 
-      ctx.fillStyle = '#11334a';
+      const theme = cardThemes[choice.category];
+      ctx.fillStyle = theme.bg;
       ctx.fillRect(x, y, cardW, cardH);
-      ctx.strokeStyle = choice.kind === 'active' ? '#ff9e8a' : '#64ffda';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = theme.border;
+      ctx.lineWidth = 2.5;
       ctx.strokeRect(x, y, cardW, cardH);
 
-      ctx.fillStyle = '#ffd166';
-      ctx.font = 'bold 14px monospace';
-      ctx.fillText(`[${idx + 1}] ${choice.subtitle}`, x + 14, y + 28);
+      ctx.fillStyle = theme.badge;
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(choice.subtitle, x + 16, y + 28);
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 17px monospace';
-      ctx.fillText(choice.title, x + 14, y + 58);
+      const afterTitleY = this.drawWrappedText(ctx, choice.title, x + 16, y + 58, cardW - 32, 22);
 
       ctx.fillStyle = '#cbe4f2';
       ctx.font = '14px monospace';
-      this.drawWrappedText(ctx, choice.description, x + 14, y + 88, cardW - 28, 20);
+      this.drawWrappedText(ctx, choice.description, x + 16, afterTitleY + 12, cardW - 32, 20);
     });
   }
 
@@ -446,7 +446,7 @@ export class Game {
     y: number,
     maxWidth: number,
     lineHeight: number
-  ): void {
+  ): number {
     const words = text.split(' ');
     let line = '';
     let currentY = y;
@@ -463,7 +463,9 @@ export class Game {
     }
     if (line) {
       ctx.fillText(line, x, currentY);
+      currentY += lineHeight;
     }
+    return currentY;
   }
 
   private formatTime(totalSeconds: number): string {

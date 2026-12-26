@@ -28,6 +28,7 @@ export interface PassiveState {
 
 export interface UpgradeOption {
   kind: 'active' | 'passive';
+  category: 'unlock' | 'evolution' | 'passive';
   id: ActiveSkillId | PassiveId;
   title: string;
   subtitle: string;
@@ -53,6 +54,8 @@ interface BristleProjectile {
   life: number;
   pierceLeft: number;
   hitEnemies: Set<Enemy>;
+  color: string;
+  knockback: number;
 }
 
 export interface StolonDecoy {
@@ -94,29 +97,31 @@ export class AbilityManager {
       hotkey: '1',
       level: 1,
       maxLevel: 5,
-      baseCooldown: 0.85,
+      baseCooldown: 0.55,
       cooldownRemaining: 0,
-      description: 'Bote frontal que causa dano e empurra inimigos.',
+      description: 'Dispara um projétil teleguiado na direção do inimigo mais próximo.',
     },
     {
       id: 'chaetae',
       name: 'Cerdas Protetoras',
       hotkey: '2',
+      autoCast: true,
       level: 0,
       maxLevel: 5,
       baseCooldown: 2.8,
       cooldownRemaining: 0,
-      description: 'Dispara cerdas quitinosas ao redor do corpo.',
+      description: '[AUTO] Dispara cerdas quitinosas ao redor do corpo.',
     },
     {
       id: 'stolon',
       name: 'Estolonização',
       hotkey: '3',
+      autoCast: true,
       level: 0,
       maxLevel: 5,
       baseCooldown: 5.5,
       cooldownRemaining: 0,
-      description: 'Solta um estolão que atrai inimigos e explode.',
+      description: '[AUTO] Solta um estolão que atrai inimigos e explode.',
     },
     {
       id: 'bioluminescence',
@@ -272,11 +277,16 @@ export class AbilityManager {
         const hitDist = e.radius + p.radius;
         if (distSq <= hitDist * hitDist) {
           p.hitEnemies.add(e);
-          effects.spawnDamageNumber(e.x, e.y, p.damage, '#ffe58f');
+          effects.spawnDamageNumber(e.x, e.y, p.damage, p.color);
           const killed = e.takeDamage(p.damage);
           if (killed) {
             enemies.splice(j, 1);
             onEnemyKilled(e);
+          } else if (p.knockback > 0) {
+            const vLen = Math.hypot(p.vx, p.vy);
+            if (vLen > 0.001) {
+              e.applyKnockback(p.vx / vLen, p.vy / vLen, p.knockback, arena);
+            }
           }
           p.pierceLeft -= 1;
           if (p.pierceLeft <= 0) {
@@ -367,14 +377,14 @@ export class AbilityManager {
       ctx.restore();
     }
 
-    // Cerdas
-    ctx.fillStyle = '#ffe58f';
+    // Projéteis (Faringe e Cerdas)
     for (const p of this.projectiles) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 8, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, p.radius * 1.45, p.radius * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -427,6 +437,7 @@ export class AbilityManager {
       if (skill.level < skill.maxLevel) {
         pool.push({
           kind: 'active',
+          category: skill.level === 0 ? 'unlock' : 'evolution',
           id: skill.id,
           title: skill.level === 0 ? `Desbloquear: ${skill.name}` : `${skill.name} Nv.${skill.level + 1}`,
           subtitle: skill.level === 0
@@ -441,6 +452,7 @@ export class AbilityManager {
       if (passive.level < passive.maxLevel) {
         pool.push({
           kind: 'passive',
+          category: 'passive',
           id: passive.id,
           title: `${passive.name} Nv.${passive.level + 1}`,
           subtitle: 'Adaptação Passiva',
@@ -495,46 +507,40 @@ export class AbilityManager {
     level: number,
     player: PolychaetePlayer,
     enemies: Enemy[],
-    arena: Arena,
-    effects: EffectsManager,
-    onEnemyKilled: (enemy: Enemy) => void
+    _arena: Arena,
+    _effects: EffectsManager,
+    _onEnemyKilled: (enemy: Enemy) => void
   ): void {
-    const range = (120 + level * 16) * player.rangeMultiplier;
-    const damage = 28 + level * 10;
-    const knockback = 38 + level * 6;
+    let targetAngle = player.headingAngle;
+    let nearestDistSq = Infinity;
 
-    this.swings.push({
-      x: player.x,
-      y: player.y,
-      angle: player.headingAngle,
-      range,
-      timer: 0.18,
-      duration: 0.18,
-    });
-
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      const e = enemies[i];
+    for (const e of enemies) {
       const dx = e.x - player.x;
       const dy = e.y - player.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > range + e.radius) continue;
-
-      const angleToEnemy = Math.atan2(dy, dx);
-      let diff = angleToEnemy - player.headingAngle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-
-      if (Math.abs(diff) <= 0.88) {
-        effects.spawnDamageNumber(e.x, e.y, damage, '#ffffff');
-        const killed = e.takeDamage(damage);
-        if (killed) {
-          enemies.splice(i, 1);
-          onEnemyKilled(e);
-        } else if (dist > 0.001) {
-          e.applyKnockback(dx / dist, dy / dist, knockback, arena);
-        }
+      const distSq = dx * dx + dy * dy;
+      if (distSq < nearestDistSq) {
+        nearestDistSq = distSq;
+        targetAngle = Math.atan2(dy, dx);
       }
     }
+
+    const speed = 560;
+    const damage = 30 + level * 12;
+    const life = 1.0 * player.rangeMultiplier;
+
+    this.projectiles.push({
+      x: player.x,
+      y: player.y,
+      vx: Math.cos(targetAngle) * speed,
+      vy: Math.sin(targetAngle) * speed,
+      radius: 8,
+      damage,
+      life,
+      pierceLeft: 1,
+      hitEnemies: new Set<Enemy>(),
+      color: '#ff9e8a',
+      knockback: 24 + level * 4,
+    });
   }
 
   private castChaetae(level: number, player: PolychaetePlayer): void {
@@ -555,6 +561,8 @@ export class AbilityManager {
         life,
         pierceLeft: 2,
         hitEnemies: new Set<Enemy>(),
+        color: '#ffe58f',
+        knockback: 0,
       });
     }
   }

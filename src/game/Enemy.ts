@@ -62,6 +62,7 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
  */
 export class Enemy {
   public readonly type: EnemyType;
+  public readonly label: string;
   public x: number;
   public y: number;
   public readonly radius: number;
@@ -80,6 +81,7 @@ export class Enemy {
   constructor(type: EnemyType, x: number, y: number) {
     const cfg = ENEMY_CONFIGS[type];
     this.type = type;
+    this.label = cfg.label;
     this.x = x;
     this.y = y;
     this.radius = cfg.radius;
@@ -174,6 +176,7 @@ export class Enemy {
     const sprite = assets?.getSprite(this.type);
     if (sprite) {
       const drawSize = this.radius * 2.8;
+      ctx.save();
       if (this.type !== 'jellyfish') {
         ctx.rotate(this.angle);
       } else {
@@ -187,7 +190,9 @@ export class Enemy {
         ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
 
+      this.drawFloatingName(ctx);
       ctx.restore();
       return;
     }
@@ -197,6 +202,7 @@ export class Enemy {
       ctx.beginPath();
       ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
       ctx.fill();
+      this.drawFloatingName(ctx);
       ctx.restore();
       return;
     }
@@ -216,7 +222,19 @@ export class Enemy {
         break;
     }
 
+    this.drawFloatingName(ctx);
     ctx.restore();
+  }
+
+  private drawFloatingName(ctx: CanvasRenderingContext2D): void {
+    const labelY = -this.radius - 10;
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
+    ctx.fillText(this.label, 1, labelY + 1);
+    ctx.fillStyle = '#e6f6ff';
+    ctx.fillText(this.label, 0, labelY);
+    ctx.textAlign = 'left';
   }
 
   private drawCopepod(ctx: CanvasRenderingContext2D): void {

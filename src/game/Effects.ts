@@ -94,13 +94,13 @@ export class EffectsManager {
     }
     ctx.globalAlpha = 1;
 
-    ctx.font = 'bold 14px monospace';
+    ctx.font = 'bold 19px monospace';
     ctx.textAlign = 'center';
     for (const t of this.texts) {
       const alpha = Math.max(0, t.timer / t.duration);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = '#071521';
-      ctx.fillText(t.text, t.x + 1, t.y + 1);
+      ctx.fillText(t.text, t.x + 1.5, t.y + 1.5);
       ctx.fillStyle = t.color;
       ctx.fillText(t.text, t.x, t.y);
     }
