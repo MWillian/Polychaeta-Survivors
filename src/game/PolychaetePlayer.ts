@@ -23,6 +23,9 @@ export class PolychaetePlayer {
   public level = 1;
   public xp = 0;
   public xpToNextLevel = 20;
+  public pickupRadius = 80;
+  public rangeMultiplier = 1;
+  public cooldownMultiplier = 1;
 
   public readonly headRadius = 15;
   private readonly segmentSpacing = 14;
@@ -59,6 +62,24 @@ export class PolychaetePlayer {
     this.recalculateSegmentRadii();
   }
 
+  public heal(amount: number): void {
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+  }
+
+  /**
+   * Adiciona XP e retorna true se o jogador subiu de nível.
+   */
+  public gainXp(amount: number): boolean {
+    this.xp += amount;
+    if (this.xp >= this.xpToNextLevel) {
+      this.xp -= this.xpToNextLevel;
+      this.level += 1;
+      this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.35 + 10);
+      this.addSegments(1);
+      return true;
+    }
+    return false;
+  }
   public get isInvulnerable(): boolean {
     return this.invulnerableTimer > 0;
   }

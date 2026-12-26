@@ -1,9 +1,18 @@
+import { AbilityManager, type UpgradeOption } from './Abilities';
 import { Arena } from './Arena';
 import { Camera2D } from './Camera2D';
 import { findCollidingEnemy, resolveEnemySeparation } from './Collision';
+import { Drop } from './Drop';
 import type { Enemy } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { WaveSpawner } from './WaveSpawner';
+
+interface CardBounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 /**
  * Núcleo do jogo: gerencia o Canvas responsivo, loop requestAnimationFrame e estado principal.
@@ -14,14 +23,18 @@ export class Game {
   private readonly arena: Arena;
   private readonly camera: Camera2D;
   private readonly spawner: WaveSpawner;
+  private readonly abilities: AbilityManager;
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
+  private drops: Drop[] = [];
 
   private rafId = 0;
   private lastTime = 0;
   private fps = 0;
   private elapsedSeconds = 0;
   private isGameOver = false;
+  private levelUpChoices: UpgradeOption[] | null = null;
+  private levelUpCardBounds: CardBounds[] = [];
 
   private readonly keys = new Set<string>();
 
@@ -36,6 +49,7 @@ export class Game {
     this.arena = new Arena(2400, 1800);
     this.camera = new Camera2D(64);
     this.spawner = new WaveSpawner();
+    this.abilities = new AbilityManager();
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 10);
 
     this.handleResize();
@@ -44,6 +58,7 @@ export class Game {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    this.canvas.addEventListener('click', this.handleCanvasClick);
   }
 
   public start(): void {
@@ -56,6 +71,7 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    this.canvas.removeEventListener('click', this.handleCanvasClick);
   }
 
   private readonly handleResize = (): void => {
@@ -72,19 +88,75 @@ export class Game {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     const key = event.key.toLowerCase();
+
     if (key === 'r' && this.isGameOver) {
       this.restart();
       return;
     }
+
+    // Seleção de upgrade via teclado (1, 2, 3) durante Level Up
+    if (this.levelUpChoices) {
+      if (key === '1' || key === '2' || key === '3') {
+        const index = Number(key) - 1;
+        const choice = this.levelUpChoices[index];
+        if (choice) {
+          this.selectUpgrade(choice);
+        }
+      }
+      return;
+    }
+
+    // Hotbar manual estilo Tibia (teclas 1 a 4)
+    if (!this.isGameOver && (key === '1' || key === '2' || key === '3' || key === '4')) {
+      this.abilities.triggerHotkey(key, this.player, this.enemies, this.arena, this.onEnemyKilled);
+      return;
+    }
+
     this.keys.add(key);
+  };
+
+  private readonly handleCanvasClick = (event: MouseEvent): void => {
+    if (!this.levelUpChoices) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const clickX = event.clientX - rect.left;
+    const clickY = event.clientY - rect.top;
+
+    for (let i = 0; i < this.levelUpCardBounds.length; i++) {
+      const b = this.levelUpCardBounds[i];
+      if (clickX >= b.x && clickX <= b.x + b.w && clickY >= b.y && clickY <= b.y + b.h) {
+        const choice = this.levelUpChoices[i];
+        if (choice) {
+          this.selectUpgrade(choice);
+        }
+        return;
+      }
+    }
+  };
+
+  private selectUpgrade(choice: UpgradeOption): void {
+    this.abilities.applyUpgrade(choice, this.player);
+    this.levelUpChoices = null;
+    this.levelUpCardBounds = [];
+  }
+
+  private readonly onEnemyKilled = (enemy: Enemy): void => {
+    this.drops.push(new Drop('xp', enemy.x, enemy.y, enemy.xpValue));
+    if (Math.random() < 0.08) {
+      this.drops.push(new Drop('heal', enemy.x + 8, enemy.y + 8, 20));
+    }
   };
 
   private restart(): void {
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 10);
     this.enemies = [];
+    this.drops = [];
     this.spawner.reset();
+    this.abilities.reset();
     this.elapsedSeconds = 0;
     this.isGameOver = false;
+    this.levelUpChoices = null;
+    this.levelUpCardBounds = [];
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
   }
 
@@ -109,7 +181,7 @@ export class Game {
   };
 
   private update(dt: number): void {
-    if (this.isGameOver) {
+    if (this.isGameOver || this.levelUpChoices) {
       return;
     }
 
@@ -125,12 +197,45 @@ export class Game {
 
     this.player.update(dt, moveX, moveY, this.arena);
 
+    this.abilities.update(dt, this.enemies, this.arena, this.onEnemyKilled);
     this.spawner.update(dt, this.elapsedSeconds, this.enemies, this.camera, this.arena);
+
     for (const enemy of this.enemies) {
-      enemy.update(dt, this.player.x, this.player.y, this.player.headingAngle, this.arena);
+      let targetX = this.player.x;
+      let targetY = this.player.y;
+
+      // Estolão atrai inimigos próximos
+      for (const stolon of this.abilities.stolons) {
+        if (Math.hypot(enemy.x - stolon.x, enemy.y - stolon.y) <= stolon.lureRadius) {
+          targetX = stolon.x;
+          targetY = stolon.y;
+          break;
+        }
+      }
+
+      enemy.update(dt, targetX, targetY, this.player.headingAngle, this.arena);
     }
 
     resolveEnemySeparation(this.enemies, this.arena);
+
+    // Atualiza e coleta drops
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const drop = this.drops[i];
+      if (drop.update(dt, this.player)) {
+        this.drops.splice(i, 1);
+        if (drop.kind === 'xp') {
+          const leveledUp = this.player.gainXp(drop.value);
+          if (leveledUp && !this.levelUpChoices) {
+            const choices = this.abilities.getUpgradeChoices(3);
+            if (choices.length > 0) {
+              this.levelUpChoices = choices;
+            }
+          }
+        } else {
+          this.player.heal(drop.value);
+        }
+      }
+    }
 
     if (!this.player.isInvulnerable) {
       const hitEnemy = findCollidingEnemy(this.enemies, this.player);
@@ -157,39 +262,56 @@ export class Game {
     ctx.translate(-camera.x, -camera.y);
 
     this.arena.render(ctx, camera);
+    for (const drop of this.drops) {
+      drop.render(ctx);
+    }
     for (const enemy of this.enemies) {
       enemy.render(ctx);
     }
     this.player.render(ctx);
+    this.abilities.render(ctx);
 
     ctx.restore();
 
-    // HUD mínima de verificação (Etapa 2)
-    ctx.fillStyle = 'rgba(7, 21, 33, 0.78)';
-    ctx.fillRect(12, 12, 310, 96);
+    // HUD mínima de verificação (Etapa 3)
+    ctx.fillStyle = 'rgba(7, 21, 33, 0.8)';
+    ctx.fillRect(12, 12, 320, 114);
     ctx.fillStyle = '#e6f6ff';
     ctx.font = '13px monospace';
-    ctx.fillText(`Polychaeta-Survivors — Etapa 2`, 22, 32);
+    ctx.fillText(`Polychaeta-Survivors — Etapa 3`, 22, 32);
     ctx.fillText(
       `Tempo: ${this.formatTime(this.elapsedSeconds)} | FPS: ${this.fps} | Inimigos: ${this.enemies.length}`,
       22,
       50
     );
     ctx.fillText(
-      `HP: ${this.player.hp}/${this.player.maxHp} | Segmentos: ${this.player.getSegmentCount()}`,
+      `Nível: ${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | Seg: ${this.player.getSegmentCount()}`,
       22,
       68
     );
 
-    // Barra de HP simples
+    // Barra de HP
     const hpRatio = this.player.hp / this.player.maxHp;
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(22, 78, 280, 14);
+    ctx.fillRect(22, 78, 290, 12);
     ctx.fillStyle = hpRatio > 0.35 ? '#38b2ac' : '#e53e3e';
-    ctx.fillRect(22, 78, 280 * hpRatio, 14);
+    ctx.fillRect(22, 78, 290 * hpRatio, 12);
+
+    // Barra de XP
+    const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
+    ctx.fillStyle = '#1d3549';
+    ctx.fillRect(22, 96, 290, 10);
+    ctx.fillStyle = '#64ffda';
+    ctx.fillRect(22, 96, 290 * xpRatio, 10);
+
+    this.renderHotbar(ctx, camera.viewWidth, camera.viewHeight);
+
+    if (this.levelUpChoices) {
+      this.renderLevelUpModal(ctx, camera.viewWidth, camera.viewHeight, this.levelUpChoices);
+    }
 
     if (this.isGameOver) {
-      ctx.fillStyle = 'rgba(7, 21, 33, 0.75)';
+      ctx.fillStyle = 'rgba(7, 21, 33, 0.78)';
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
       ctx.fillStyle = '#ff7b72';
       ctx.font = 'bold 34px monospace';
@@ -203,6 +325,126 @@ export class Game {
         camera.viewHeight / 2 + 24
       );
       ctx.textAlign = 'left';
+    }
+  }
+
+  private renderHotbar(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    const slotW = 112;
+    const slotH = 54;
+    const gap = 10;
+    const totalW = slotW * 4 + gap * 3;
+    const startX = (viewW - totalW) / 2;
+    const startY = viewH - slotH - 14;
+
+    this.abilities.actives.forEach((skill, idx) => {
+      const x = startX + idx * (slotW + gap);
+      const y = startY;
+      const unlocked = skill.level > 0;
+
+      ctx.fillStyle = unlocked ? 'rgba(13, 42, 62, 0.9)' : 'rgba(13, 25, 36, 0.75)';
+      ctx.fillRect(x, y, slotW, slotH);
+      ctx.strokeStyle = unlocked
+        ? skill.cooldownRemaining > 0
+          ? '#4a6b82'
+          : '#64ffda'
+        : '#2b3e4f';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, slotW, slotH);
+
+      ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`[${skill.hotkey}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 8, y + 18);
+
+      ctx.font = '11px monospace';
+      ctx.fillText(skill.name.slice(0, 14), x + 8, y + 36);
+
+      if (unlocked && skill.cooldownRemaining > 0) {
+        const ratio = Math.min(1, skill.cooldownRemaining / (skill.baseCooldown * this.player.cooldownMultiplier));
+        ctx.fillStyle = 'rgba(7, 21, 33, 0.65)';
+        ctx.fillRect(x, y + slotH * (1 - ratio), slotW, slotH * ratio);
+        ctx.fillStyle = '#ffd166';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + 36, y + 48);
+      }
+    });
+  }
+
+  private renderLevelUpModal(
+    ctx: CanvasRenderingContext2D,
+    viewW: number,
+    viewH: number,
+    choices: UpgradeOption[]
+  ): void {
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.8)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#64ffda';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 125);
+    ctx.fillStyle = '#b8d8e8';
+    ctx.font = '13px monospace';
+    ctx.fillText('Clique em uma opção ou pressione 1, 2 ou 3', viewW / 2, viewH / 2 - 98);
+    ctx.textAlign = 'left';
+
+    const cardW = 240;
+    const cardH = 140;
+    const gap = 16;
+    const totalW = choices.length * cardW + (choices.length - 1) * gap;
+    const startX = (viewW - totalW) / 2;
+    const startY = viewH / 2 - 70;
+
+    this.levelUpCardBounds = [];
+
+    choices.forEach((choice, idx) => {
+      const x = startX + idx * (cardW + gap);
+      const y = startY;
+      this.levelUpCardBounds.push({ x, y, w: cardW, h: cardH });
+
+      ctx.fillStyle = '#11334a';
+      ctx.fillRect(x, y, cardW, cardH);
+      ctx.strokeStyle = choice.kind === 'active' ? '#ff9e8a' : '#64ffda';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, cardW, cardH);
+
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`[${idx + 1}] ${choice.subtitle}`, x + 12, y + 24);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(choice.title, x + 12, y + 48);
+
+      ctx.fillStyle = '#cbe4f2';
+      ctx.font = '12px monospace';
+      this.drawWrappedText(ctx, choice.description, x + 12, y + 74, cardW - 24, 16);
+    });
+  }
+
+  private drawWrappedText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    maxWidth: number,
+    lineHeight: number
+  ): void {
+    const words = text.split(' ');
+    let line = '';
+    let currentY = y;
+
+    for (const word of words) {
+      const testLine = line ? `${line} ${word}` : word;
+      if (ctx.measureText(testLine).width > maxWidth) {
+        ctx.fillText(line, x, currentY);
+        line = word;
+        currentY += lineHeight;
+      } else {
+        line = testLine;
+      }
+    }
+    if (line) {
+      ctx.fillText(line, x, currentY);
     }
   }
 

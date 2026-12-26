@@ -1,0 +1,574 @@
+import type { Arena } from './Arena';
+import type { Enemy } from './Enemy';
+import type { PolychaetePlayer } from './PolychaetePlayer';
+
+export type ActiveSkillId = 'pharynx' | 'chaetae' | 'stolon' | 'bioluminescence';
+export type PassiveId = 'parapodia' | 'cuticle' | 'antennae' | 'metameria';
+
+export interface ActiveSkillState {
+  id: ActiveSkillId;
+  name: string;
+  hotkey: '1' | '2' | '3' | '4';
+  level: number; // 0 = bloqueada, 1..5 = desbloqueada
+  maxLevel: number;
+  baseCooldown: number;
+  cooldownRemaining: number;
+  description: string;
+}
+
+export interface PassiveState {
+  id: PassiveId;
+  name: string;
+  level: number;
+  maxLevel: number;
+  description: string;
+}
+
+export interface UpgradeOption {
+  kind: 'active' | 'passive';
+  id: ActiveSkillId | PassiveId;
+  title: string;
+  subtitle: string;
+  description: string;
+}
+
+interface PharynxSwing {
+  x: number;
+  y: number;
+  angle: number;
+  range: number;
+  timer: number;
+  duration: number;
+}
+
+interface BristleProjectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+}
+
+export interface StolonDecoy {
+  x: number;
+  y: number;
+  timer: number;
+  lureRadius: number;
+  explosionRadius: number;
+  damage: number;
+}
+
+interface BiolumPulse {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  timer: number;
+  duration: number;
+}
+
+interface ExplosionEffect {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  duration: number;
+  color: string;
+}
+
+/**
+ * Gerencia as 4 habilidades ativas manuais (hotbar estilo Tibia: teclas 1 a 4),
+ * suas entidades em cena e o sistema de upgrades/evoluções.
+ */
+export class AbilityManager {
+  public readonly actives: ActiveSkillState[] = [
+    {
+      id: 'pharynx',
+      name: 'Faringe Eversível',
+      hotkey: '1',
+      level: 1,
+      maxLevel: 5,
+      baseCooldown: 1.0,
+      cooldownRemaining: 0,
+      description: 'Bote frontal que causa dano e empurra inimigos.',
+    },
+    {
+      id: 'chaetae',
+      name: 'Cerdas Protetoras',
+      hotkey: '2',
+      level: 0,
+      maxLevel: 5,
+      baseCooldown: 2.8,
+      cooldownRemaining: 0,
+      description: 'Dispara cerdas quitinosas ao redor do corpo.',
+    },
+    {
+      id: 'stolon',
+      name: 'Estolonização',
+      hotkey: '3',
+      level: 0,
+      maxLevel: 5,
+      baseCooldown: 5.5,
+      cooldownRemaining: 0,
+      description: 'Solta um estolão que atrai inimigos e explode.',
+    },
+    {
+      id: 'bioluminescence',
+      name: 'Pulso Bioluminescente',
+      hotkey: '4',
+      level: 0,
+      maxLevel: 5,
+      baseCooldown: 4.5,
+      cooldownRemaining: 0,
+      description: 'Onda de luz que fere e desacelera inimigos.',
+    },
+  ];
+
+  public readonly passives: PassiveState[] = [
+    {
+      id: 'parapodia',
+      name: 'Parapódios Largos',
+      level: 0,
+      maxLevel: 5,
+      description: '+12% de velocidade de movimento por nível.',
+    },
+    {
+      id: 'cuticle',
+      name: 'Cutícula Espessa',
+      level: 0,
+      maxLevel: 5,
+      description: '+25 de HP máximo e cura imediata.',
+    },
+    {
+      id: 'antennae',
+      name: 'Antenas Sensíveis',
+      level: 0,
+      maxLevel: 5,
+      description: '+20% alcance de ataques e coleta de XP.',
+    },
+    {
+      id: 'metameria',
+      name: 'Metameria Acelerada',
+      level: 0,
+      maxLevel: 5,
+      description: '-10% recarga das habilidades e +2 segmentos.',
+    },
+  ];
+
+  private swings: PharynxSwing[] = [];
+  private projectiles: BristleProjectile[] = [];
+  public stolons: StolonDecoy[] = [];
+  private pulses: BiolumPulse[] = [];
+  private explosions: ExplosionEffect[] = [];
+
+  public reset(): void {
+    for (const skill of this.actives) {
+      skill.level = skill.id === 'pharynx' ? 1 : 0;
+      skill.cooldownRemaining = 0;
+    }
+    for (const passive of this.passives) {
+      passive.level = 0;
+    }
+    this.swings = [];
+    this.projectiles = [];
+    this.stolons = [];
+    this.pulses = [];
+    this.explosions = [];
+  }
+
+  /**
+   * Aciona uma habilidade manualmente via hotkey ('1' | '2' | '3' | '4').
+   */
+  public triggerHotkey(
+    hotkey: string,
+    player: PolychaetePlayer,
+    enemies: Enemy[],
+    arena: Arena,
+    onEnemyKilled: (enemy: Enemy) => void
+  ): boolean {
+    const skill = this.actives.find((s) => s.hotkey === hotkey);
+    if (!skill || skill.level <= 0 || skill.cooldownRemaining > 0) {
+      return false;
+    }
+
+    skill.cooldownRemaining = skill.baseCooldown * player.cooldownMultiplier;
+
+    switch (skill.id) {
+      case 'pharynx':
+        this.castPharynx(skill.level, player, enemies, arena, onEnemyKilled);
+        break;
+      case 'chaetae':
+        this.castChaetae(skill.level, player);
+        break;
+      case 'stolon':
+        this.castStolon(skill.level, player);
+        break;
+      case 'bioluminescence':
+        this.castBioluminescence(skill.level, player, enemies, onEnemyKilled);
+        break;
+    }
+
+    return true;
+  }
+
+  public update(
+    dt: number,
+    enemies: Enemy[],
+    arena: Arena,
+    onEnemyKilled: (enemy: Enemy) => void
+  ): void {
+    // Atualiza cooldowns das habilidades
+    for (const skill of this.actives) {
+      if (skill.cooldownRemaining > 0) {
+        skill.cooldownRemaining = Math.max(0, skill.cooldownRemaining - dt);
+      }
+    }
+
+    // Atualiza efeitos visuais do bote da faringe
+    for (let i = this.swings.length - 1; i >= 0; i--) {
+      this.swings[i].timer -= dt;
+      if (this.swings[i].timer <= 0) {
+        this.swings.splice(i, 1);
+      }
+    }
+
+    // Atualiza projéteis de cerdas
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+
+      let hit = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        const distSq = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+        const hitDist = e.radius + p.radius;
+        if (distSq <= hitDist * hitDist) {
+          const killed = e.takeDamage(p.damage);
+          if (killed) {
+            enemies.splice(j, 1);
+            onEnemyKilled(e);
+          }
+          hit = true;
+          break;
+        }
+      }
+
+      if (
+        hit ||
+        p.life <= 0 ||
+        p.x < 0 ||
+        p.x > arena.width ||
+        p.y < 0 ||
+        p.y > arena.height
+      ) {
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    // Atualiza estolões isca até explodirem
+    for (let i = this.stolons.length - 1; i >= 0; i--) {
+      const s = this.stolons[i];
+      s.timer -= dt;
+      if (s.timer <= 0) {
+        this.explosions.push({
+          x: s.x,
+          y: s.y,
+          radius: s.explosionRadius,
+          timer: 0.3,
+          duration: 0.3,
+          color: '#ff9e8a',
+        });
+
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          const dist = Math.hypot(e.x - s.x, e.y - s.y);
+          if (dist <= s.explosionRadius + e.radius) {
+            const killed = e.takeDamage(s.damage);
+            if (killed) {
+              enemies.splice(j, 1);
+              onEnemyKilled(e);
+            }
+          }
+        }
+        this.stolons.splice(i, 1);
+      }
+    }
+
+    // Atualiza pulsos bioluminescentes
+    for (let i = this.pulses.length - 1; i >= 0; i--) {
+      const pulse = this.pulses[i];
+      pulse.timer -= dt;
+      const progress = 1 - pulse.timer / pulse.duration;
+      pulse.radius = pulse.maxRadius * progress;
+      if (pulse.timer <= 0) {
+        this.pulses.splice(i, 1);
+      }
+    }
+
+    // Atualiza explosões
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      this.explosions[i].timer -= dt;
+      if (this.explosions[i].timer <= 0) {
+        this.explosions.splice(i, 1);
+      }
+    }
+  }
+
+  public render(ctx: CanvasRenderingContext2D): void {
+    // Bote da Faringe
+    for (const swing of this.swings) {
+      const alpha = swing.timer / swing.duration;
+      ctx.save();
+      ctx.translate(swing.x, swing.y);
+      ctx.rotate(swing.angle);
+      ctx.fillStyle = `rgba(255, 158, 138, ${0.42 * alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, swing.range, -0.58, 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 224, 214, ${0.8 * alpha})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Cerdas
+    ctx.fillStyle = '#ffe58f';
+    for (const p of this.projectiles) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Estolões isca
+    for (const s of this.stolons) {
+      const pulse = 1 + Math.sin(s.timer * 14) * 0.15;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.strokeStyle = 'rgba(255, 158, 138, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff9e8a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Pulsos Bioluminescentes
+    for (const pulse of this.pulses) {
+      const alpha = pulse.timer / pulse.duration;
+      ctx.strokeStyle = `rgba(100, 255, 218, ${0.75 * alpha})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(pulse.x, pulse.y, pulse.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Explosões
+    for (const exp of this.explosions) {
+      const alpha = exp.timer / exp.duration;
+      ctx.fillStyle = `rgba(255, 158, 138, ${0.38 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(exp.x, exp.y, exp.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /**
+   * Gera até 3 opções aleatórias de upgrade para a tela de Level Up.
+   */
+  public getUpgradeChoices(count = 3): UpgradeOption[] {
+    const pool: UpgradeOption[] = [];
+
+    for (const skill of this.actives) {
+      if (skill.level < skill.maxLevel) {
+        pool.push({
+          kind: 'active',
+          id: skill.id,
+          title: skill.level === 0 ? `Desbloquear: ${skill.name}` : `${skill.name} Nv.${skill.level + 1}`,
+          subtitle: skill.level === 0 ? `Nova Habilidade [Tecla ${skill.hotkey}]` : `Evolução [Tecla ${skill.hotkey}]`,
+          description: skill.description,
+        });
+      }
+    }
+
+    for (const passive of this.passives) {
+      if (passive.level < passive.maxLevel) {
+        pool.push({
+          kind: 'passive',
+          id: passive.id,
+          title: `${passive.name} Nv.${passive.level + 1}`,
+          subtitle: 'Adaptação Passiva',
+          description: passive.description,
+        });
+      }
+    }
+
+    // Embaralha (Fisher-Yates)
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+
+    return pool.slice(0, count);
+  }
+
+  public applyUpgrade(option: UpgradeOption, player: PolychaetePlayer): void {
+    if (option.kind === 'active') {
+      const skill = this.actives.find((s) => s.id === option.id);
+      if (skill && skill.level < skill.maxLevel) {
+        skill.level += 1;
+      }
+      return;
+    }
+
+    const passive = this.passives.find((p) => p.id === option.id);
+    if (!passive || passive.level >= passive.maxLevel) {
+      return;
+    }
+
+    passive.level += 1;
+    switch (passive.id) {
+      case 'parapodia':
+        player.speed = Math.round(player.speed * 1.12);
+        break;
+      case 'cuticle':
+        player.maxHp += 25;
+        player.heal(25);
+        break;
+      case 'antennae':
+        player.rangeMultiplier += 0.2;
+        player.pickupRadius = Math.round(player.pickupRadius * 1.25);
+        break;
+      case 'metameria':
+        player.cooldownMultiplier = Math.max(0.5, player.cooldownMultiplier * 0.9);
+        player.addSegments(2);
+        break;
+    }
+  }
+
+  private castPharynx(
+    level: number,
+    player: PolychaetePlayer,
+    enemies: Enemy[],
+    arena: Arena,
+    onEnemyKilled: (enemy: Enemy) => void
+  ): void {
+    const range = (105 + level * 14) * player.rangeMultiplier;
+    const damage = 26 + level * 10;
+    const knockback = 36 + level * 6;
+
+    this.swings.push({
+      x: player.x,
+      y: player.y,
+      angle: player.headingAngle,
+      range,
+      timer: 0.18,
+      duration: 0.18,
+    });
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range + e.radius) continue;
+
+      const angleToEnemy = Math.atan2(dy, dx);
+      let diff = angleToEnemy - player.headingAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      if (Math.abs(diff) <= 0.72) {
+        const killed = e.takeDamage(damage);
+        if (killed) {
+          enemies.splice(i, 1);
+          onEnemyKilled(e);
+        } else if (dist > 0.001) {
+          e.applyKnockback(dx / dist, dy / dist, knockback, arena);
+        }
+      }
+    }
+  }
+
+  private castChaetae(level: number, player: PolychaetePlayer): void {
+    const count = 6 + level * 2;
+    const speed = 420;
+    const damage = 18 + level * 7;
+    const life = 0.75 * player.rangeMultiplier;
+
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + player.headingAngle;
+      this.projectiles.push({
+        x: player.x,
+        y: player.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 6,
+        damage,
+        life,
+      });
+    }
+  }
+
+  private castStolon(level: number, player: PolychaetePlayer): void {
+    const segments = player.getSegments();
+    const tail = segments[segments.length - 1];
+    const spawnX = tail ? tail.x : player.x;
+    const spawnY = tail ? tail.y : player.y;
+
+    this.stolons.push({
+      x: spawnX,
+      y: spawnY,
+      timer: 2.0,
+      lureRadius: 240 * player.rangeMultiplier,
+      explosionRadius: (100 + level * 16) * player.rangeMultiplier,
+      damage: 45 + level * 18,
+    });
+  }
+
+  private castBioluminescence(
+    level: number,
+    player: PolychaetePlayer,
+    enemies: Enemy[],
+    onEnemyKilled: (enemy: Enemy) => void
+  ): void {
+    const maxRadius = (155 + level * 22) * player.rangeMultiplier;
+    const damage = 20 + level * 8;
+
+    this.pulses.push({
+      x: player.x,
+      y: player.y,
+      radius: 10,
+      maxRadius,
+      timer: 0.35,
+      duration: 0.35,
+    });
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      const dist = Math.hypot(e.x - player.x, e.y - player.y);
+      if (dist <= maxRadius + e.radius) {
+        e.slowTimer = 2.5;
+        const killed = e.takeDamage(damage);
+        if (killed) {
+          enemies.splice(i, 1);
+          onEnemyKilled(e);
+        }
+      }
+    }
+  }
+}

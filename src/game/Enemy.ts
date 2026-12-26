@@ -67,6 +67,7 @@ export class Enemy {
 
   public angle = 0;
   public hitFlashTimer = 0;
+  public slowTimer = 0;
   private animTime = Math.random() * Math.PI * 2;
 
   constructor(type: EnemyType, x: number, y: number) {
@@ -82,6 +83,22 @@ export class Enemy {
     this.xpValue = cfg.xpValue;
   }
 
+  public takeDamage(amount: number): boolean {
+    this.hp -= amount;
+    this.hitFlashTimer = 0.12;
+    return this.hp <= 0;
+  }
+
+  public applyKnockback(dirX: number, dirY: number, force: number, arena: Arena): void {
+    const clamped = arena.clampPosition(
+      this.x + dirX * force,
+      this.y + dirY * force,
+      this.radius
+    );
+    this.x = clamped.x;
+    this.y = clamped.y;
+  }
+
   public update(
     dt: number,
     playerX: number,
@@ -92,6 +109,9 @@ export class Enemy {
     this.animTime += dt * 5;
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+    }
+    if (this.slowTimer > 0) {
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
     }
 
     let targetX = playerX;
@@ -125,9 +145,10 @@ export class Enemy {
         ny = ry;
       }
 
+      const effectiveSpeed = this.slowTimer > 0 ? this.speed * 0.5 : this.speed;
       this.angle = Math.atan2(ny, nx);
-      this.x += nx * this.speed * dt;
-      this.y += ny * this.speed * dt;
+      this.x += nx * effectiveSpeed * dt;
+      this.y += ny * effectiveSpeed * dt;
     }
 
     const clamped = arena.clampPosition(this.x, this.y, this.radius);
