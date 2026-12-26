@@ -197,7 +197,7 @@ export class Game {
 
     this.player.update(dt, moveX, moveY, this.arena);
 
-    this.abilities.update(dt, this.enemies, this.arena, this.onEnemyKilled);
+    this.abilities.update(dt, this.player, this.enemies, this.arena, this.onEnemyKilled);
     this.spawner.update(dt, this.elapsedSeconds, this.enemies, this.camera, this.arena);
 
     for (const enemy of this.enemies) {
@@ -352,7 +352,8 @@ export class Game {
 
       ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
       ctx.font = 'bold 14px monospace';
-      ctx.fillText(`[${skill.hotkey}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
+      const tag = skill.autoCast ? 'AUTO' : skill.hotkey;
+      ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
 
       ctx.font = '13px monospace';
       ctx.fillText(skill.name.slice(0, 15), x + 10, y + 44);

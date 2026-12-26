@@ -7,7 +7,7 @@ import { Enemy, type EnemyType } from './Enemy';
  */
 export class WaveSpawner {
   private spawnTimer = 0.8;
-  private readonly maxActiveEnemies = 85;
+  private readonly maxActiveEnemies = 60;
 
   public reset(): void {
     this.spawnTimer = 0.8;
@@ -30,10 +30,10 @@ export class WaveSpawner {
     }
 
     // Intervalo diminui gradualmente com o tempo de partida
-    const interval = Math.max(0.55, 2.0 - elapsedSeconds * 0.008);
+    const interval = Math.max(0.75, 2.0 - elapsedSeconds * 0.007);
     this.spawnTimer = interval;
 
-    const batchSize = elapsedSeconds > 100 ? 3 : elapsedSeconds > 45 ? 2 : 1;
+    const batchSize = elapsedSeconds > 120 ? 3 : elapsedSeconds > 50 ? 2 : 1;
     for (let i = 0; i < batchSize; i++) {
       if (enemies.length >= this.maxActiveEnemies) break;
       const type = this.pickEnemyType(elapsedSeconds);

@@ -9,6 +9,7 @@ export interface ActiveSkillState {
   id: ActiveSkillId;
   name: string;
   hotkey: '1' | '2' | '3' | '4';
+  autoCast?: boolean;
   level: number; // 0 = bloqueada, 1..5 = desbloqueada
   maxLevel: number;
   baseCooldown: number;
@@ -49,6 +50,8 @@ interface BristleProjectile {
   radius: number;
   damage: number;
   life: number;
+  pierceLeft: number;
+  hitEnemies: Set<Enemy>;
 }
 
 export interface StolonDecoy {
@@ -118,11 +121,12 @@ export class AbilityManager {
       id: 'bioluminescence',
       name: 'Pulso Bioluminescente',
       hotkey: '4',
+      autoCast: true,
       level: 0,
       maxLevel: 5,
-      baseCooldown: 4.5,
+      baseCooldown: 3.5,
       cooldownRemaining: 0,
-      description: 'Onda de luz que fere e desacelera inimigos.',
+      description: '[AUTO] Onda de luz em área que fere e desacelera inimigos.',
     },
   ];
 
@@ -189,10 +193,20 @@ export class AbilityManager {
     onEnemyKilled: (enemy: Enemy) => void
   ): boolean {
     const skill = this.actives.find((s) => s.hotkey === hotkey);
-    if (!skill || skill.level <= 0 || skill.cooldownRemaining > 0) {
+    if (!skill || skill.autoCast || skill.level <= 0 || skill.cooldownRemaining > 0) {
       return false;
     }
 
+    return this.executeSkill(skill, player, enemies, arena, onEnemyKilled);
+  }
+
+  private executeSkill(
+    skill: ActiveSkillState,
+    player: PolychaetePlayer,
+    enemies: Enemy[],
+    arena: Arena,
+    onEnemyKilled: (enemy: Enemy) => void
+  ): boolean {
     skill.cooldownRemaining = skill.baseCooldown * player.cooldownMultiplier;
 
     switch (skill.id) {
@@ -215,14 +229,18 @@ export class AbilityManager {
 
   public update(
     dt: number,
+    player: PolychaetePlayer,
     enemies: Enemy[],
     arena: Arena,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
-    // Atualiza cooldowns das habilidades
+    // Atualiza cooldowns e dispara habilidades automáticas (autoCast)
     for (const skill of this.actives) {
       if (skill.cooldownRemaining > 0) {
         skill.cooldownRemaining = Math.max(0, skill.cooldownRemaining - dt);
+      }
+      if (skill.autoCast && skill.level > 0 && skill.cooldownRemaining <= 0) {
+        this.executeSkill(skill, player, enemies, arena, onEnemyKilled);
       }
     }
 
@@ -241,24 +259,30 @@ export class AbilityManager {
       p.y += p.vy * dt;
       p.life -= dt;
 
-      let hit = false;
+      let exhausted = false;
       for (let j = enemies.length - 1; j >= 0; j--) {
         const e = enemies[j];
+        if (p.hitEnemies.has(e)) continue;
+
         const distSq = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
         const hitDist = e.radius + p.radius;
         if (distSq <= hitDist * hitDist) {
+          p.hitEnemies.add(e);
           const killed = e.takeDamage(p.damage);
           if (killed) {
             enemies.splice(j, 1);
             onEnemyKilled(e);
           }
-          hit = true;
-          break;
+          p.pierceLeft -= 1;
+          if (p.pierceLeft <= 0) {
+            exhausted = true;
+            break;
+          }
         }
       }
 
       if (
-        hit ||
+        exhausted ||
         p.life <= 0 ||
         p.x < 0 ||
         p.x > arena.width ||
@@ -399,7 +423,9 @@ export class AbilityManager {
           kind: 'active',
           id: skill.id,
           title: skill.level === 0 ? `Desbloquear: ${skill.name}` : `${skill.name} Nv.${skill.level + 1}`,
-          subtitle: skill.level === 0 ? `Nova Habilidade [Tecla ${skill.hotkey}]` : `Evolução [Tecla ${skill.hotkey}]`,
+          subtitle: skill.level === 0
+          ? `Nova Habilidade [${skill.autoCast ? 'AUTO' : `Tecla ${skill.hotkey}`}]`
+          : `Evolução [${skill.autoCast ? 'AUTO' : `Tecla ${skill.hotkey}`}]`,
           description: skill.description,
         });
       }
@@ -466,9 +492,9 @@ export class AbilityManager {
     arena: Arena,
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
-    const range = (105 + level * 14) * player.rangeMultiplier;
-    const damage = 26 + level * 10;
-    const knockback = 36 + level * 6;
+    const range = (120 + level * 16) * player.rangeMultiplier;
+    const damage = 28 + level * 10;
+    const knockback = 38 + level * 6;
 
     this.swings.push({
       x: player.x,
@@ -491,7 +517,7 @@ export class AbilityManager {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      if (Math.abs(diff) <= 0.72) {
+      if (Math.abs(diff) <= 0.88) {
         const killed = e.takeDamage(damage);
         if (killed) {
           enemies.splice(i, 1);
@@ -507,7 +533,7 @@ export class AbilityManager {
     const count = 6 + level * 2;
     const speed = 420;
     const damage = 18 + level * 7;
-    const life = 0.75 * player.rangeMultiplier;
+    const life = 0.85 * player.rangeMultiplier;
 
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + player.headingAngle;
@@ -519,6 +545,8 @@ export class AbilityManager {
         radius: 6,
         damage,
         life,
+        pierceLeft: 2,
+        hitEnemies: new Set<Enemy>(),
       });
     }
   }
@@ -545,8 +573,8 @@ export class AbilityManager {
     enemies: Enemy[],
     onEnemyKilled: (enemy: Enemy) => void
   ): void {
-    const maxRadius = (155 + level * 22) * player.rangeMultiplier;
-    const damage = 20 + level * 8;
+    const maxRadius = (165 + level * 22) * player.rangeMultiplier;
+    const damage = 22 + level * 8;
 
     this.pulses.push({
       x: player.x,
