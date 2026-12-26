@@ -10,6 +10,7 @@ import { GlossaryModal } from './GlossaryModal';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { SandboxPanel } from './SandboxPanel';
 import { SoundManager } from './SoundManager';
+import { TouchControls } from './TouchControls';
 import { WaveSpawner } from './WaveSpawner';
 
 interface CardBounds {
@@ -48,6 +49,7 @@ export class Game {
   private readonly abilities: AbilityManager;
   private readonly effects: EffectsManager;
   private readonly sounds: SoundManager;
+  private readonly touchControls: TouchControls;
   private readonly sandboxPanel: SandboxPanel;
   private readonly glossaryModal: GlossaryModal;
   private player: PolychaetePlayer;
@@ -88,6 +90,7 @@ export class Game {
     this.abilities = new AbilityManager();
     this.effects = new EffectsManager();
     this.sounds = new SoundManager();
+    this.touchControls = new TouchControls(canvas);
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
     this.sounds.setMusicTrack('menu');
     this.sandboxPanel = new SandboxPanel({
@@ -128,6 +131,7 @@ export class Game {
   public destroy(): void {
     cancelAnimationFrame(this.rafId);
     this.sounds.setMusicTrack('none');
+    this.touchControls.destroy();
     this.sandboxPanel.destroy();
     this.glossaryModal.destroy();
     window.removeEventListener('resize', this.handleResize);
@@ -147,6 +151,7 @@ export class Game {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.camera.setViewport(width, height);
+    this.touchControls.setViewport(width, height);
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
@@ -372,6 +377,14 @@ export class Game {
     }
 
     if (this.state !== 'playing' || this.levelUpChoices) {
+      this.touchControls.setEnabled(false);
+      return;
+    }
+
+    this.touchControls.setEnabled(true);
+    if (this.touchControls.consumePauseRequest()) {
+      this.state = 'paused';
+      this.touchControls.setEnabled(false);
       return;
     }
 
@@ -385,6 +398,24 @@ export class Game {
     if (this.keys.has('s') || this.keys.has('arrowdown')) moveY += 1;
     if (this.keys.has('a') || this.keys.has('arrowleft')) moveX -= 1;
     if (this.keys.has('d') || this.keys.has('arrowright')) moveX += 1;
+
+    if (moveX === 0 && moveY === 0) {
+      const touchMove = this.touchControls.getMoveVector();
+      moveX = touchMove.x;
+      moveY = touchMove.y;
+    }
+
+    if (this.touchControls.isAttackHeld()) {
+      this.abilities.triggerHotkey(
+        '1',
+        this.player,
+        this.enemies,
+        this.arena,
+        this.effects,
+        this.sounds,
+        this.onEnemyKilled
+      );
+    }
 
     this.player.update(dt, moveX, moveY, this.arena);
 
@@ -575,59 +606,64 @@ export class Game {
   }
 
   private renderHud(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
+    const isNarrow = viewW < 640;
+    const hudW = isNarrow ? Math.min(360, viewW - 84) : 460;
+    const hudH = isNarrow ? 124 : 146;
+    const barW = hudW - 26;
+
     // Painel de status (canto superior esquerdo)
     ctx.fillStyle = 'rgba(7, 21, 33, 0.84)';
-    ctx.fillRect(14, 14, 460, 146);
+    ctx.fillRect(14, 14, hudW, hudH);
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = `bold 17px ${PIXEL_FONT}`;
+    ctx.font = `bold ${isNarrow ? 13 : 17}px ${PIXEL_FONT}`;
     const soundTag = this.sounds.isMuted ? 'MUDO' : 'SOM';
     ctx.fillText(
       this.isSandbox
-        ? `Polychaeta-Survivors [SANDBOX] • ${soundTag}(M)`
-        : `Polychaeta-Survivors • ${soundTag}(M)`,
+        ? `Syllinho [SANDBOX] • ${soundTag}`
+        : `Polychaeta • ${soundTag}(M)`,
       26,
-      38
+      isNarrow ? 34 : 38
     );
-    ctx.font = `14px ${PIXEL_FONT}`;
+    ctx.font = `${isNarrow ? 11 : 14}px ${PIXEL_FONT}`;
     ctx.fillText(
       this.isSandbox
         ? `Inimigos: ${this.enemies.length} | Abates: ${this.kills}`
         : `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
       26,
-      62
+      isNarrow ? 53 : 62
     );
     ctx.fillText(
-      `Nível: ${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | FPS: ${this.fps}`,
+      `Nv.${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | FPS: ${this.fps}`,
       26,
-      84
+      isNarrow ? 71 : 84
     );
 
     // Barra de HP (verde)
     const hpRatio = this.player.hp / this.player.maxHp;
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, 98, 434, 15);
+    ctx.fillRect(26, isNarrow ? 82 : 98, barW, isNarrow ? 13 : 15);
     ctx.fillStyle = '#48bb78';
-    ctx.fillRect(26, 98, 434 * hpRatio, 15);
+    ctx.fillRect(26, isNarrow ? 82 : 98, barW * hpRatio, isNarrow ? 13 : 15);
 
     // Barra de XP (amarela)
     const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, 122, 434, 13);
+    ctx.fillRect(26, isNarrow ? 102 : 122, barW, isNarrow ? 11 : 13);
     ctx.fillStyle = '#f6e05e';
-    ctx.fillRect(26, 122, 434 * xpRatio, 13);
+    ctx.fillRect(26, isNarrow ? 102 : 122, barW * xpRatio, isNarrow ? 11 : 13);
 
     // Barra de vida do Boss (topo central)
-    let toastStartY = 20;
+    let toastStartY = isNarrow ? hudH + 22 : 20;
     if (this.activeBoss && this.activeBoss.hp > 0) {
-      const barW = Math.min(480, viewW - 80);
-      const barX = (viewW - barW) / 2;
-      const barY = 18;
+      const bossBarW = Math.min(480, viewW - 48);
+      const barX = (viewW - bossBarW) / 2;
+      const barY = isNarrow ? hudH + 24 : 18;
       const bossRatio = Math.max(0, this.activeBoss.hp / this.activeBoss.maxHp);
 
       ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
-      ctx.fillRect(barX - 10, barY - 6, barW + 20, 46);
+      ctx.fillRect(barX - 10, barY - 6, bossBarW + 20, 46);
       ctx.fillStyle = '#f6e05e';
-      ctx.font = `bold 14px ${PIXEL_FONT}`;
+      ctx.font = `bold ${isNarrow ? 12 : 14}px ${PIXEL_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText(
         `CHEFE: BLÊNIO (${Math.ceil(this.activeBoss.hp)} / ${this.activeBoss.maxHp})`,
@@ -637,14 +673,14 @@ export class Game {
       ctx.textAlign = 'left';
 
       ctx.fillStyle = '#2d1a22';
-      ctx.fillRect(barX, barY + 20, barW, 14);
+      ctx.fillRect(barX, barY + 20, bossBarW, 14);
       ctx.fillStyle = '#e53e3e';
-      ctx.fillRect(barX, barY + 20, barW * bossRatio, 14);
+      ctx.fillRect(barX, barY + 20, bossBarW * bossRatio, 14);
       ctx.strokeStyle = '#f6e05e';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(barX, barY + 20, barW, 14);
+      ctx.strokeRect(barX, barY + 20, bossBarW, 14);
 
-      toastStartY = 74;
+      toastStartY = barY + 56;
     }
 
     // Popups de coleta no topo central
@@ -654,6 +690,13 @@ export class Game {
     if (this.bossBannerTimer > 0) {
       this.renderBossSpawnBanner(ctx, viewW, viewH);
     }
+
+    const skill1 = this.abilities.actives[0];
+    const skill1Ratio =
+      skill1 && skill1.cooldownRemaining > 0
+        ? skill1.cooldownRemaining / (skill1.baseCooldown * this.player.cooldownMultiplier)
+        : 0;
+    this.touchControls.render(ctx, skill1Ratio);
 
     this.renderHotbar(ctx, viewW, viewH);
   }
@@ -730,15 +773,18 @@ export class Game {
     ctx.fillText('Ajude o Syllinho a sobreviver no recife de esponjas', viewW / 2, viewH / 2 - 58);
     ctx.textAlign = 'left';
 
-    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 - 4, 360, 64, 'INICIAR PARTIDA', '#38b2ac', () => {
+    const menuBtnW = Math.min(360, viewW - 40);
+    const menuBtnX = viewW / 2 - menuBtnW / 2;
+
+    this.drawActionButton(ctx, menuBtnX, viewH / 2 - 4, menuBtnW, 64, 'INICIAR PARTIDA', '#38b2ac', () => {
       this.state = 'instructions';
     });
 
-    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 72, 360, 58, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
+    this.drawActionButton(ctx, menuBtnX, viewH / 2 + 72, menuBtnW, 58, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
       this.startNewRun(true);
     });
 
-    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 142, 360, 58, 'GLOSSÁRIO BIOLÓGICO', '#90cdf4', () => {
+    this.drawActionButton(ctx, menuBtnX, viewH / 2 + 142, menuBtnW, 58, 'GLOSSÁRIO BIOLÓGICO', '#90cdf4', () => {
       this.glossaryModal.show();
     });
 
@@ -979,12 +1025,15 @@ export class Game {
   }
 
   private renderHotbar(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
-    const slotW = Math.min(220, Math.floor((viewW - 80) / 4));
-    const slotH = 74;
-    const gap = 12;
+    const isNarrow = viewW < 720;
+    const gap = isNarrow ? 6 : 12;
+    const slotW = isNarrow
+      ? Math.floor((viewW - 24 - gap * 3) / 4)
+      : Math.min(220, Math.floor((viewW - 80) / 4));
+    const slotH = isNarrow ? 58 : 74;
     const totalW = slotW * 4 + gap * 3;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH - slotH - 16;
+    const startY = viewH - slotH - (isNarrow ? 10 : 16);
 
     this.abilities.actives.forEach((skill, idx) => {
       const x = startX + idx * (slotW + gap);
@@ -1002,12 +1051,12 @@ export class Game {
       ctx.strokeRect(x, y, slotW, slotH);
 
       ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
-      ctx.font = `bold 13px ${PIXEL_FONT}`;
+      ctx.font = `bold ${isNarrow ? 10 : 13}px ${PIXEL_FONT}`;
       const tag = skill.autoCast ? 'AUTO' : skill.hotkey;
-      ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
+      ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 8, y + (isNarrow ? 18 : 22));
 
-      ctx.font = `12px ${PIXEL_FONT}`;
-      ctx.fillText(skill.name, x + 10, y + 46);
+      ctx.font = `${isNarrow ? 9 : 12}px ${PIXEL_FONT}`;
+      ctx.fillText(isNarrow ? skill.name.slice(0, 10) : skill.name, x + 8, y + (isNarrow ? 38 : 46));
 
       if (unlocked && skill.cooldownRemaining > 0) {
         const ratio = Math.min(1, skill.cooldownRemaining / (skill.baseCooldown * this.player.cooldownMultiplier));
@@ -1031,21 +1080,33 @@ export class Game {
     ctx.fillStyle = 'rgba(5, 16, 26, 0.84)';
     ctx.fillRect(0, 0, viewW, viewH);
 
+    const isVertical = viewW < 760;
+
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = `bold 36px ${PIXEL_FONT}`;
-    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 195);
+    ctx.font = `bold ${isVertical ? 22 : 36}px ${PIXEL_FONT}`;
+    ctx.fillText(
+      `NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`,
+      viewW / 2,
+      isVertical ? 52 : viewH / 2 - 195
+    );
     ctx.fillStyle = '#b8d8e8';
-    ctx.font = `17px ${PIXEL_FONT}`;
-    ctx.fillText('Clique em uma das opções abaixo para evoluir', viewW / 2, viewH / 2 - 156);
+    ctx.font = `${isVertical ? 13 : 17}px ${PIXEL_FONT}`;
+    ctx.fillText(
+      'Toque ou clique em uma opção para evoluir',
+      viewW / 2,
+      isVertical ? 80 : viewH / 2 - 156
+    );
     ctx.textAlign = 'left';
 
-    const gap = 22;
-    const cardW = Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
-    const cardH = 275;
-    const totalW = choices.length * cardW + (choices.length - 1) * gap;
+    const gap = isVertical ? 12 : 22;
+    const cardW = isVertical
+      ? Math.min(440, viewW - 32)
+      : Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
+    const cardH = isVertical ? Math.min(156, Math.floor((viewH - 120) / choices.length)) : 275;
+    const totalW = isVertical ? cardW : choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH / 2 - 120;
+    const startY = isVertical ? 102 : viewH / 2 - 120;
 
     this.levelUpCardBounds = [];
 
@@ -1056,8 +1117,8 @@ export class Game {
     } as const;
 
     choices.forEach((choice, idx) => {
-      const x = startX + idx * (cardW + gap);
-      const y = startY;
+      const x = isVertical ? startX : startX + idx * (cardW + gap);
+      const y = isVertical ? startY + idx * (cardH + gap) : startY;
       const bounds = { x, y, w: cardW, h: cardH };
       this.levelUpCardBounds.push(bounds);
       const hovered = this.isMouseOver(bounds);
@@ -1074,16 +1135,30 @@ export class Game {
       ctx.strokeRect(x, y, cardW, cardH);
 
       ctx.fillStyle = theme.badge;
-      ctx.font = `bold 14px ${PIXEL_FONT}`;
-      ctx.fillText(choice.subtitle, x + 20, y + 34);
+      ctx.font = `bold ${isVertical ? 11 : 14}px ${PIXEL_FONT}`;
+      ctx.fillText(choice.subtitle, x + 16, y + (isVertical ? 24 : 34));
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `bold 20px ${PIXEL_FONT}`;
-      const afterTitleY = this.drawWrappedText(ctx, choice.title, x + 20, y + 72, cardW - 40, 26);
+      ctx.font = `bold ${isVertical ? 15 : 20}px ${PIXEL_FONT}`;
+      const afterTitleY = this.drawWrappedText(
+        ctx,
+        choice.title,
+        x + 16,
+        y + (isVertical ? 50 : 72),
+        cardW - 32,
+        isVertical ? 20 : 26
+      );
 
       ctx.fillStyle = '#cbe4f2';
-      ctx.font = `16px ${PIXEL_FONT}`;
-      this.drawWrappedText(ctx, choice.description, x + 20, afterTitleY + 14, cardW - 40, 24);
+      ctx.font = `${isVertical ? 12 : 16}px ${PIXEL_FONT}`;
+      this.drawWrappedText(
+        ctx,
+        choice.description,
+        x + 16,
+        afterTitleY + (isVertical ? 6 : 14),
+        cardW - 32,
+        isVertical ? 17 : 24
+      );
     });
   }
 
