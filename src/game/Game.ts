@@ -145,7 +145,7 @@ export class Game {
     ctx.fillRect(12, 12, 260, 68);
     ctx.fillStyle = '#e6f6ff';
     ctx.font = '13px monospace';
-    ctx.fillText(`Polychaete Survivors — Etapa 0`, 22, 32);
+    ctx.fillText(`Polychaeta-Survivors — Etapa 0`, 22, 32);
     ctx.fillText(`FPS: ${this.fps} | WASD / Setas para mover`, 22, 50);
     ctx.fillText(
       `Pos: (${Math.round(this.player.x)}, ${Math.round(this.player.y)}) / ${this.arena.width}x${this.arena.height}`,

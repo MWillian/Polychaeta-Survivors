@@ -1,6 +1,6 @@
-# Plano de Desenvolvimento — Polychaete Survivors (MVP)
+# Plano de Desenvolvimento — Polychaeta-Survivors (MVP)
 
-Este documento descreve o escopo e as etapas para construir a primeira versão jogável (**MVP**) de **Polychaete Survivors**, um jogo 2D de sobrevivência e ação (*estilo arena survivors com hotbar manual estilo Tibia*) ambientado no bentos marinho e inspirado na biologia de **Polychaeta** e **Syllidae**.
+Este documento descreve o escopo e as etapas para construir a primeira versão jogável (**MVP**) de **Polychaeta-Survivors**, um jogo 2D de sobrevivência e ação (*estilo arena survivors com hotbar manual estilo Tibia*) ambientado no bentos marinho e inspirado na biologia de **Polychaeta** e **Syllidae**.
 
 ---
 
