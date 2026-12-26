@@ -1121,10 +1121,10 @@ export class Game {
     const startY = viewH - slotH - (isNarrow ? 10 : 16);
 
     const shortNames: Record<string, string> = {
-      pharynx: 'Faringe',
-      chaetae: 'Cerdas',
-      stolon: 'Estolão',
-      bioluminescence: 'Biolum.',
+      pharynx: 'Far.',
+      chaetae: 'Cerd.',
+      stolon: 'Est.',
+      bioluminescence: 'Biol.',
     };
 
     this.abilities.actives.forEach((skill, idx) => {
@@ -1147,13 +1147,10 @@ export class Game {
         ctx.textAlign = 'center';
         ctx.font = `bold 9px ${PIXEL_FONT}`;
         const tag = skill.autoCast ? 'A' : skill.hotkey;
-        ctx.fillText(
-          `[${tag}] ${unlocked ? `Nv${skill.level}` : 'Bloq'}`,
-          x + slotW / 2,
-          y + 18
-        );
+        const statusText = unlocked ? `Nv${skill.level}` : '--';
+        ctx.fillText(`[${tag}] ${statusText}`, x + slotW / 2, y + 19, slotW - 8);
         ctx.font = `9px ${PIXEL_FONT}`;
-        ctx.fillText(shortNames[skill.id] ?? skill.name.slice(0, 7), x + slotW / 2, y + 36);
+        ctx.fillText(shortNames[skill.id] ?? skill.name.slice(0, 5), x + slotW / 2, y + 38, slotW - 8);
         ctx.textAlign = 'left';
       } else {
         ctx.font = `bold 13px ${PIXEL_FONT}`;
@@ -1190,25 +1187,26 @@ export class Game {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    let headerSize = isVertical ? 18 : 36;
-    const headerText = `NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`;
-    ctx.font = `bold ${headerSize}px ${PIXEL_FONT}`;
-    while (headerSize > 11 && ctx.measureText(headerText).width > viewW - 24) {
-      headerSize -= 1;
-      ctx.font = `bold ${headerSize}px ${PIXEL_FONT}`;
+    if (isVertical) {
+      ctx.font = `bold 19px ${PIXEL_FONT}`;
+      ctx.fillText(`NÍVEL ${this.player.level}!`, viewW / 2, 30, viewW - 24);
+      ctx.font = `bold 14px ${PIXEL_FONT}`;
+      ctx.fillText('ESCOLHA UMA EVOLUÇÃO', viewW / 2, 50, viewW - 24);
+    } else {
+      ctx.font = `bold 36px ${PIXEL_FONT}`;
+      ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 195, viewW - 40);
     }
-    ctx.fillText(headerText, viewW / 2, isVertical ? 36 : viewH / 2 - 195);
 
     ctx.fillStyle = '#b8d8e8';
-    const subSize = isVertical ? 11 : 17;
+    const subSize = isVertical ? 10 : 17;
     ctx.font = `${subSize}px ${PIXEL_FONT}`;
     this.drawCenteredWrappedText(
       ctx,
       'Toque ou clique em uma opção para evoluir',
       viewW / 2,
-      isVertical ? 58 : viewH / 2 - 156,
+      isVertical ? 70 : viewH / 2 - 156,
       viewW - 28,
-      isVertical ? 15 : 22
+      isVertical ? 14 : 22
     );
     ctx.textAlign = 'left';
 
@@ -1216,7 +1214,7 @@ export class Game {
     const cardW = isVertical
       ? Math.min(440, viewW - 24)
       : Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
-    const startY = isVertical ? 88 : viewH / 2 - 120;
+    const startY = isVertical ? 96 : viewH / 2 - 120;
     const cardH = isVertical
       ? Math.max(118, Math.floor((viewH - startY - 16 - gap * (choices.length - 1)) / choices.length))
       : 275;
