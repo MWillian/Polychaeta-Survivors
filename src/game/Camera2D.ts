@@ -6,6 +6,9 @@ export class Camera2D {
   public y = 0;
   public viewWidth = 0;
   public viewHeight = 0;
+  public screenWidth = 0;
+  public screenHeight = 0;
+  public zoom = 1;
 
   private readonly padding: number;
 
@@ -13,9 +16,12 @@ export class Camera2D {
     this.padding = padding;
   }
 
-  public setViewport(width: number, height: number): void {
-    this.viewWidth = width;
-    this.viewHeight = height;
+  public setViewport(width: number, height: number, zoom = 1): void {
+    this.screenWidth = width;
+    this.screenHeight = height;
+    this.zoom = zoom;
+    this.viewWidth = width / zoom;
+    this.viewHeight = height / zoom;
   }
 
   /**

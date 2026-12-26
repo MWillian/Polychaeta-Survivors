@@ -150,7 +150,8 @@ export class Game {
     this.canvas.height = Math.floor(height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    this.camera.setViewport(width, height);
+    const zoom = width < 760 ? Math.max(0.6, Math.min(0.85, width / 640)) : 1;
+    this.camera.setViewport(width, height, zoom);
     this.touchControls.setViewport(width, height);
   };
 
@@ -545,10 +546,11 @@ export class Game {
 
     // Limpa fundo fora da arena
     ctx.fillStyle = '#071521';
-    ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+    ctx.fillRect(0, 0, camera.screenWidth, camera.screenHeight);
 
-    // Mundo relativo à câmera
+    // Mundo relativo à câmera (com zoom reduzido no mobile para ampliar o campo de visão)
     ctx.save();
+    ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-camera.x, -camera.y);
 
     this.arena.render(ctx, camera, this.assets);
@@ -557,9 +559,9 @@ export class Game {
       ctx.restore();
       this.overlayButtons = [];
       if (this.state === 'menu') {
-        this.renderMenuOverlay(ctx, camera.viewWidth, camera.viewHeight);
+        this.renderMenuOverlay(ctx, camera.screenWidth, camera.screenHeight);
       } else {
-        this.renderInstructionsOverlay(ctx, camera.viewWidth, camera.viewHeight);
+        this.renderInstructionsOverlay(ctx, camera.screenWidth, camera.screenHeight);
       }
       this.updateCursorPointer();
       return;
@@ -579,16 +581,16 @@ export class Game {
 
     this.overlayButtons = [];
 
-    this.renderHud(ctx, camera.viewWidth, camera.viewHeight);
+    this.renderHud(ctx, camera.screenWidth, camera.screenHeight);
 
     if (this.levelUpChoices && this.state === 'playing') {
-      this.renderLevelUpModal(ctx, camera.viewWidth, camera.viewHeight, this.levelUpChoices);
+      this.renderLevelUpModal(ctx, camera.screenWidth, camera.screenHeight, this.levelUpChoices);
     } else if (this.state === 'paused') {
-      this.renderPauseOverlay(ctx, camera.viewWidth, camera.viewHeight);
+      this.renderPauseOverlay(ctx, camera.screenWidth, camera.screenHeight);
     } else if (this.state === 'gameover') {
-      this.renderEndOverlay(ctx, camera.viewWidth, camera.viewHeight, false);
+      this.renderEndOverlay(ctx, camera.screenWidth, camera.screenHeight, false);
     } else if (this.state === 'victory') {
-      this.renderEndOverlay(ctx, camera.viewWidth, camera.viewHeight, true);
+      this.renderEndOverlay(ctx, camera.screenWidth, camera.screenHeight, true);
     }
 
     this.updateCursorPointer();
@@ -607,50 +609,75 @@ export class Game {
 
   private renderHud(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
     const isNarrow = viewW < 640;
-    const hudW = isNarrow ? Math.min(360, viewW - 84) : 460;
-    const hudH = isNarrow ? 124 : 146;
-    const barW = hudW - 26;
+    const hudW = isNarrow ? Math.min(230, viewW - 80) : 460;
+    const hudH = isNarrow ? 74 : 146;
+    const barW = hudW - (isNarrow ? 16 : 26);
 
     // Painel de status (canto superior esquerdo)
-    ctx.fillStyle = 'rgba(7, 21, 33, 0.84)';
-    ctx.fillRect(14, 14, hudW, hudH);
+    ctx.fillStyle = 'rgba(7, 21, 33, 0.82)';
+    ctx.fillRect(10, 10, hudW, hudH);
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = `bold ${isNarrow ? 13 : 17}px ${PIXEL_FONT}`;
-    const soundTag = this.sounds.isMuted ? 'MUDO' : 'SOM';
-    ctx.fillText(
-      this.isSandbox
-        ? `Syllinho [SANDBOX] • ${soundTag}`
-        : `Polychaeta • ${soundTag}(M)`,
-      26,
-      isNarrow ? 34 : 38
-    );
-    ctx.font = `${isNarrow ? 11 : 14}px ${PIXEL_FONT}`;
-    ctx.fillText(
-      this.isSandbox
-        ? `Inimigos: ${this.enemies.length} | Abates: ${this.kills}`
-        : `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
-      26,
-      isNarrow ? 53 : 62
-    );
-    ctx.fillText(
-      `Nv.${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | FPS: ${this.fps}`,
-      26,
-      isNarrow ? 71 : 84
-    );
 
-    // Barra de HP (verde)
-    const hpRatio = this.player.hp / this.player.maxHp;
-    ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, isNarrow ? 82 : 98, barW, isNarrow ? 13 : 15);
-    ctx.fillStyle = '#48bb78';
-    ctx.fillRect(26, isNarrow ? 82 : 98, barW * hpRatio, isNarrow ? 13 : 15);
+    if (isNarrow) {
+      ctx.font = `bold 10px ${PIXEL_FONT}`;
+      const infoLine = this.isSandbox
+        ? `SANDBOX • ${this.kills} ab.`
+        : `${this.formatTime(this.elapsedSeconds)} • Nv.${this.player.level} • ${this.kills}`;
+      ctx.fillText(infoLine, 18, 26, barW);
 
-    // Barra de XP (amarela)
-    const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
-    ctx.fillStyle = '#1d3549';
-    ctx.fillRect(26, isNarrow ? 102 : 122, barW, isNarrow ? 11 : 13);
-    ctx.fillStyle = '#f6e05e';
-    ctx.fillRect(26, isNarrow ? 102 : 122, barW * xpRatio, isNarrow ? 11 : 13);
+      const hpRatio = this.player.hp / this.player.maxHp;
+      ctx.fillStyle = '#1d3549';
+      ctx.fillRect(18, 33, barW, 11);
+      ctx.fillStyle = '#48bb78';
+      ctx.fillRect(18, 33, barW * hpRatio, 11);
+
+      const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
+      ctx.fillStyle = '#1d3549';
+      ctx.fillRect(18, 48, barW, 8);
+      ctx.fillStyle = '#f6e05e';
+      ctx.fillRect(18, 48, barW * xpRatio, 8);
+
+      ctx.fillStyle = '#cbe4f2';
+      ctx.font = `9px ${PIXEL_FONT}`;
+      ctx.fillText(`HP ${this.player.hp}/${this.player.maxHp}`, 18, 72, barW);
+    } else {
+      ctx.font = `bold 17px ${PIXEL_FONT}`;
+      const soundTag = this.sounds.isMuted ? 'MUDO' : 'SOM';
+      ctx.fillText(
+        this.isSandbox
+          ? `Polychaeta [SANDBOX] • ${soundTag}(M)`
+          : `Polychaeta • ${soundTag}(M)`,
+        24,
+        36
+      );
+      ctx.font = `14px ${PIXEL_FONT}`;
+      ctx.fillText(
+        this.isSandbox
+          ? `Inimigos: ${this.enemies.length} | Abates: ${this.kills}`
+          : `Tempo: ${this.formatTime(this.elapsedSeconds)} / 03:00 | Abates: ${this.kills}`,
+        24,
+        60
+      );
+      ctx.fillText(
+        `Nv.${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | FPS: ${this.fps}`,
+        24,
+        82
+      );
+
+      // Barra de HP (verde)
+      const hpRatio = this.player.hp / this.player.maxHp;
+      ctx.fillStyle = '#1d3549';
+      ctx.fillRect(24, 96, barW, 15);
+      ctx.fillStyle = '#48bb78';
+      ctx.fillRect(24, 96, barW * hpRatio, 15);
+
+      // Barra de XP (amarela)
+      const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
+      ctx.fillStyle = '#1d3549';
+      ctx.fillRect(24, 120, barW, 13);
+      ctx.fillStyle = '#f6e05e';
+      ctx.fillRect(24, 120, barW * xpRatio, 13);
+    }
 
     // Barra de vida do Boss (topo central)
     let toastStartY = isNarrow ? hudH + 22 : 20;
@@ -702,54 +729,67 @@ export class Game {
   }
 
   private renderBossSpawnBanner(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
-    const boxW = Math.min(760, viewW - 48);
-    const boxH = 148;
+    const isNarrow = viewW < 640;
+    const boxW = Math.min(760, viewW - (isNarrow ? 24 : 48));
+    const boxH = isNarrow ? 116 : 148;
     const boxX = (viewW - boxW) / 2;
-    const boxY = Math.max(90, viewH * 0.18);
+    const boxY = Math.max(isNarrow ? 96 : 90, viewH * 0.17);
     const alpha = Math.min(1, this.bossBannerTimer * 1.5);
+    const maxTextW = boxW - (isNarrow ? 20 : 40);
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(26, 10, 16, 0.92)';
     ctx.fillRect(boxX, boxY, boxW, boxH);
     ctx.strokeStyle = '#f6e05e';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = isNarrow ? 2 : 3;
     ctx.strokeRect(boxX, boxY, boxW, boxH);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ff7b72';
-    ctx.font = `bold 26px ${PIXEL_FONT}`;
-    ctx.fillText('ATENÇÃO: O CHEFE BLÊNIO SURGIU!', viewW / 2, boxY + 42);
+    ctx.font = `bold ${isNarrow ? 13 : 26}px ${PIXEL_FONT}`;
+    ctx.fillText('ATENÇÃO: O CHEFE BLÊNIO SURGIU!', viewW / 2, boxY + (isNarrow ? 28 : 42), maxTextW);
 
     ctx.fillStyle = '#f6e05e';
-    ctx.font = `bold 17px ${PIXEL_FONT}`;
-    ctx.fillText('Para vencer o nível, é preciso derrotar o chefe!', viewW / 2, boxY + 84);
+    ctx.font = `bold ${isNarrow ? 10 : 17}px ${PIXEL_FONT}`;
+    this.drawCenteredWrappedText(
+      ctx,
+      'Para vencer o nível, é preciso derrotar o chefe!',
+      viewW / 2,
+      boxY + (isNarrow ? 54 : 84),
+      maxTextW,
+      isNarrow ? 14 : 22
+    );
 
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = `15px ${PIXEL_FONT}`;
-    ctx.fillText('Os inimigos não vão parar de nascer!', viewW / 2, boxY + 118);
+    ctx.font = `${isNarrow ? 9 : 15}px ${PIXEL_FONT}`;
+    ctx.fillText('Os inimigos não vão parar de nascer!', viewW / 2, boxY + (isNarrow ? 98 : 122), maxTextW);
     ctx.restore();
   }
 
   private renderPickupToasts(ctx: CanvasRenderingContext2D, viewW: number, startY: number): void {
-    ctx.font = `bold 15px ${PIXEL_FONT}`;
+    const isNarrow = viewW < 640;
+    ctx.font = `bold ${isNarrow ? 10 : 15}px ${PIXEL_FONT}`;
     ctx.textAlign = 'center';
+
+    const boxH = isNarrow ? 20 : 26;
+    const stepY = isNarrow ? 24 : 32;
 
     this.pickupToasts.forEach((toast, idx) => {
       const alpha = Math.min(1, (toast.timer / toast.duration) * 1.4);
-      const y = startY + idx * 32;
+      const y = startY + idx * stepY;
       const textW = ctx.measureText(toast.text).width;
-      const boxW = textW + 26;
+      const boxW = Math.min(viewW - 24, textW + (isNarrow ? 16 : 26));
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = 'rgba(7, 21, 33, 0.85)';
-      ctx.fillRect(viewW / 2 - boxW / 2, y, boxW, 26);
+      ctx.fillRect(viewW / 2 - boxW / 2, y, boxW, boxH);
       ctx.strokeStyle = toast.color;
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(viewW / 2 - boxW / 2, y, boxW, 26);
+      ctx.strokeRect(viewW / 2 - boxW / 2, y, boxW, boxH);
       ctx.fillStyle = toast.color;
-      ctx.fillText(toast.text, viewW / 2, y + 18);
+      ctx.fillText(toast.text, viewW / 2, y + (isNarrow ? 14 : 18), boxW - 10);
       ctx.restore();
     });
 
@@ -1212,12 +1252,12 @@ export class Game {
 
     const gap = isVertical ? 10 : 22;
     const cardW = isVertical
-      ? Math.min(440, viewW - 24)
-      : Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
-    const startY = isVertical ? 96 : viewH / 2 - 120;
+      ? Math.min(420, viewW - 28)
+      : Math.min(380, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
+    const startY = isVertical ? 96 : viewH / 2 - 115;
     const cardH = isVertical
-      ? Math.max(118, Math.floor((viewH - startY - 16 - gap * (choices.length - 1)) / choices.length))
-      : 275;
+      ? Math.min(138, Math.floor((viewH - startY - 18 - gap * (choices.length - 1)) / choices.length))
+      : 230;
     const totalW = isVertical ? cardW : choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
 
@@ -1247,33 +1287,70 @@ export class Game {
       ctx.lineWidth = hovered ? 4.5 : 2.5;
       ctx.strokeRect(x, y, cardW, cardH);
 
-      const padX = isVertical ? 12 : 20;
+      const padX = isVertical ? 14 : 20;
+      const maxTextW = cardW - padX * 2;
+      const subFont = `bold ${isVertical ? 10 : 13}px ${PIXEL_FONT}`;
+      const titleFont = `bold ${isVertical ? 13 : 19}px ${PIXEL_FONT}`;
+      const descFont = `${isVertical ? 10 : 15}px ${PIXEL_FONT}`;
+      const titleLH = isVertical ? 16 : 24;
+      const descLH = isVertical ? 14 : 21;
+
+      ctx.font = titleFont;
+      const titleLines = this.wrapLines(ctx, choice.title, maxTextW);
+      ctx.font = descFont;
+      const descLines = this.wrapLines(ctx, choice.description, maxTextW);
+
+      const subHeight = isVertical ? 14 : 18;
+      const gap1 = isVertical ? 6 : 10;
+      const gap2 = isVertical ? 6 : 10;
+      const contentH =
+        subHeight + gap1 + titleLines.length * titleLH + gap2 + descLines.length * descLH;
+
+      const centerX = x + cardW / 2;
+      let cursorY = y + Math.max(14, (cardH - contentH) / 2) + subHeight * 0.75;
+
+      ctx.textAlign = 'center';
       ctx.fillStyle = theme.badge;
-      ctx.font = `bold ${isVertical ? 10 : 14}px ${PIXEL_FONT}`;
-      ctx.fillText(choice.subtitle, x + padX, y + (isVertical ? 20 : 34));
+      ctx.font = subFont;
+      ctx.fillText(choice.subtitle, centerX, cursorY, maxTextW);
 
+      cursorY += gap1 + titleLH * 0.75;
       ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${isVertical ? 13 : 20}px ${PIXEL_FONT}`;
-      const afterTitleY = this.drawWrappedText(
-        ctx,
-        choice.title,
-        x + padX,
-        y + (isVertical ? 40 : 72),
-        cardW - padX * 2,
-        isVertical ? 16 : 26
-      );
+      ctx.font = titleFont;
+      for (const line of titleLines) {
+        ctx.fillText(line, centerX, cursorY, maxTextW);
+        cursorY += titleLH;
+      }
 
+      cursorY += gap2 - titleLH * 0.15;
       ctx.fillStyle = '#cbe4f2';
-      ctx.font = `${isVertical ? 11 : 16}px ${PIXEL_FONT}`;
-      this.drawWrappedText(
-        ctx,
-        choice.description,
-        x + padX,
-        afterTitleY + (isVertical ? 4 : 14),
-        cardW - padX * 2,
-        isVertical ? 14 : 24
-      );
+      ctx.font = descFont;
+      for (const line of descLines) {
+        ctx.fillText(line, centerX, cursorY, maxTextW);
+        cursorY += descLH;
+      }
+      ctx.textAlign = 'left';
     });
+  }
+
+  private wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let current = '';
+
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
+    }
+    if (current) {
+      lines.push(current);
+    }
+    return lines;
   }
 
   private drawWrappedText(
