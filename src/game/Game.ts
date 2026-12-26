@@ -6,6 +6,7 @@ import { resolveEnemySeparation, resolvePlayerEnemyCollisions } from './Collisio
 import { Drop } from './Drop';
 import { EffectsManager } from './Effects';
 import { Enemy, ENEMY_CONFIGS, type EnemyType } from './Enemy';
+import { GlossaryModal } from './GlossaryModal';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { SandboxPanel } from './SandboxPanel';
 import { SoundManager } from './SoundManager';
@@ -48,6 +49,7 @@ export class Game {
   private readonly effects: EffectsManager;
   private readonly sounds: SoundManager;
   private readonly sandboxPanel: SandboxPanel;
+  private readonly glossaryModal: GlossaryModal;
   private player: PolychaetePlayer;
   private enemies: Enemy[] = [];
   private drops: Drop[] = [];
@@ -104,6 +106,9 @@ export class Game {
       getAbilities: () => this.abilities,
       getPlayer: () => this.player,
     });
+    this.glossaryModal = new GlossaryModal(() => {
+      // Ao fechar o glossário, mantém foco no menu inicial
+    });
 
     this.handleResize();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
@@ -124,6 +129,7 @@ export class Game {
     cancelAnimationFrame(this.rafId);
     this.sounds.setMusicTrack('none');
     this.sandboxPanel.destroy();
+    this.glossaryModal.destroy();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -151,6 +157,13 @@ export class Game {
       const muted = this.sounds.toggleMute();
       if (this.state === 'playing') {
         this.pushPickupToast(muted ? 'Som: Mudo' : 'Som: Ativado', '#cbe4f2');
+      }
+      return;
+    }
+
+    if (this.glossaryModal.isOpen()) {
+      if (key === 'escape') {
+        this.glossaryModal.hide();
       }
       return;
     }
@@ -716,12 +729,16 @@ export class Game {
     ctx.fillText('Ajude o Syllinho a sobreviver no recife de esponjas', viewW / 2, viewH / 2 - 58);
     ctx.textAlign = 'left';
 
-    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 8, 360, 68, 'INICIAR PARTIDA', '#38b2ac', () => {
+    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 - 4, 360, 64, 'INICIAR PARTIDA', '#38b2ac', () => {
       this.state = 'instructions';
     });
 
-    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 92, 360, 60, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
+    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 72, 360, 58, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
       this.startNewRun(true);
+    });
+
+    this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 142, 360, 58, 'GLOSSÁRIO BIOLÓGICO', '#90cdf4', () => {
+      this.glossaryModal.show();
     });
 
     // Créditos e link clicável do repositório

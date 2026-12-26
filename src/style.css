@@ -22,7 +22,8 @@ body {
 }
 
 #game-canvas.pixel-pointer,
-.sandbox-btn {
+.sandbox-btn,
+.glossary-search-btn {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M4 1h2v4h1V4h2v1h2v5H9v1H4V9H2V6h2V1z' fill='%23071521'/%3E%3Cpath d='M5 2h1v4h1V5h1v1h2v3H8v1H5V8H3V7h2V2z' fill='%23f6e05e'/%3E%3C/svg%3E") 5 1, pointer;
 }
 
@@ -154,4 +155,130 @@ body {
 
 .sandbox-btn.success:hover {
   background: #1f543b;
+}
+
+.glossary-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 16, 26, 0.88);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.glossary-backdrop.hidden {
+  display: none;
+}
+
+.glossary-dialog {
+  width: min(1040px, 100%);
+  max-height: 88vh;
+  background: #0a2233;
+  border: 3px solid #64ffda;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 16px;
+}
+
+.glossary-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 2px solid #1e435e;
+  padding-bottom: 12px;
+}
+
+.glossary-header h2 {
+  font-size: 24px;
+  color: #64ffda;
+  margin-bottom: 6px;
+}
+
+.glossary-header p {
+  font-size: 12px;
+  color: #cbe4f2;
+}
+
+.glossary-close {
+  font-size: 14px;
+  padding: 8px 16px;
+  flex-shrink: 0;
+}
+
+.glossary-grid {
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+  padding-right: 4px;
+}
+
+.glossary-card {
+  background: #0f2d42;
+  border: 2px solid #2b506b;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.glossary-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.glossary-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.glossary-meta h3 {
+  font-size: 14px;
+  color: #ffffff;
+  line-height: 1.3;
+}
+
+.glossary-badge {
+  align-self: flex-start;
+  font-size: 10px;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+}
+
+.badge-protagonista { color: #64ffda; }
+.badge-habilidade { color: #ff9e8a; }
+.badge-passiva { color: #90cdf4; }
+.badge-inimigo { color: #f6e05e; }
+.badge-chefe { color: #ff7b72; }
+
+.glossary-card p {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbe4f2;
+}
+
+.glossary-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  color: #64ffda;
+  background: #143d54;
+  border: 1.5px solid #64ffda;
+  text-decoration: none;
+}
+
+.glossary-search-btn:hover {
+  background: #1d5778;
+  color: #f6e05e;
+  border-color: #f6e05e;
 }
