@@ -22,19 +22,19 @@ export class PolychaetePlayer {
   public speed = 260;
   public level = 1;
   public xp = 0;
-  public xpToNextLevel = 20;
-  public pickupRadius = 80;
+  public xpToNextLevel = 12;
+  public pickupRadius = 85;
   public rangeMultiplier = 1;
   public cooldownMultiplier = 1;
 
-  public readonly headRadius = 15;
-  private readonly segmentSpacing = 14;
+  public readonly headRadius = 10;
+  private readonly segmentSpacing = 9;
   private segments: BodySegment[] = [];
   private swimTime = 0;
   private isMoving = false;
   private invulnerableTimer = 0;
 
-  constructor(startX: number, startY: number, initialSegments = 10) {
+  constructor(startX: number, startY: number, initialSegments = 8) {
     this.x = startX;
     this.y = startY;
     this.initSegments(initialSegments);
@@ -74,7 +74,7 @@ export class PolychaetePlayer {
     if (this.xp >= this.xpToNextLevel) {
       this.xp -= this.xpToNextLevel;
       this.level += 1;
-      this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.35 + 10);
+      this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.3 + 8);
       return true;
     }
     return false;
@@ -170,7 +170,7 @@ export class PolychaetePlayer {
       const t = i / Math.max(1, total - 1);
       // Corpo levemente mais largo no terço anterior e afinando na cauda
       const profile = t < 0.25 ? 1 : 1 - ((t - 0.25) / 0.75) * 0.55;
-      this.segments[i].radius = Math.max(5.5, (this.headRadius - 1.5) * profile);
+      this.segments[i].radius = Math.max(4, (this.headRadius - 1) * profile);
     }
   }
 
@@ -313,11 +313,11 @@ export class PolychaetePlayer {
     ctx.fillStyle = '#1b0e16';
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.arc(this.headRadius * 0.42, side * 5.2, 2.2, 0, Math.PI * 2);
+      ctx.arc(this.headRadius * 0.42, side * 3.6, 1.7, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(this.headRadius * 0.08, side * 6.5, 1.7, 0, Math.PI * 2);
+      ctx.arc(this.headRadius * 0.08, side * 4.5, 1.3, 0, Math.PI * 2);
       ctx.fill();
     }
 

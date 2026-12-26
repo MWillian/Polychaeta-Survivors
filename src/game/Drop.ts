@@ -57,13 +57,22 @@ export class Drop {
       ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Fragmento de esponja (cura)
-      ctx.fillStyle = '#fc8181';
+      // Fragmento de esponja (cura) com cruz (+) visível
+      ctx.fillStyle = '#48bb78';
       ctx.beginPath();
-      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, this.radius + 1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff5f5';
+      ctx.strokeStyle = '#f0fff4';
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, 4);
       ctx.stroke();
     }
 

@@ -39,31 +39,67 @@ export function resolveEnemySeparation(enemies: Enemy[], arena: Arena): void {
 }
 
 /**
- * Verifica se algum inimigo colidiu com a cabeça ou com os metâmeros do jogador.
+ * Impede que inimigos entrem dentro da sprite do jogador (cabeça ou metâmeros),
+ * empurrando-os para fora da borda do corpo e retornando o primeiro inimigo em contato.
  */
-export function findCollidingEnemy(
+export function resolvePlayerEnemyCollisions(
   enemies: Enemy[],
-  player: PolychaetePlayer
+  player: PolychaetePlayer,
+  arena: Arena
 ): Enemy | null {
   const segments = player.getSegments();
+  let hitEnemy: Enemy | null = null;
 
   for (const enemy of enemies) {
-    // Colisão com a cabeça
-    const headDistSq = (enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2;
-    const headHitDist = enemy.radius + player.headRadius * 0.9;
-    if (headDistSq < headHitDist * headHitDist) {
-      return enemy;
+    // 1. Checa e empurra para fora da cabeça
+    if (pushEnemyOutsidePart(enemy, player.x, player.y, player.headRadius, arena)) {
+      if (!hitEnemy) hitEnemy = enemy;
     }
 
-    // Colisão com os segmentos do corpo
+    // 2. Checa e empurra para fora de cada metâmero do corpo
     for (const seg of segments) {
-      const segDistSq = (enemy.x - seg.x) ** 2 + (enemy.y - seg.y) ** 2;
-      const segHitDist = enemy.radius + seg.radius * 0.85;
-      if (segDistSq < segHitDist * segHitDist) {
-        return enemy;
+      if (pushEnemyOutsidePart(enemy, seg.x, seg.y, seg.radius, arena)) {
+        if (!hitEnemy) hitEnemy = enemy;
       }
     }
   }
 
-  return null;
+  return hitEnemy;
+}
+
+function pushEnemyOutsidePart(
+  enemy: Enemy,
+  partX: number,
+  partY: number,
+  partRadius: number,
+  arena: Arena
+): boolean {
+  const dx = enemy.x - partX;
+  const dy = enemy.y - partY;
+  const minDist = enemy.radius + partRadius;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= minDist * minDist) {
+    return false;
+  }
+
+  const dist = Math.sqrt(distSq);
+  let nx = 1;
+  let ny = 0;
+
+  if (dist > 0.0001) {
+    nx = dx / dist;
+    ny = dy / dist;
+  }
+
+  const overlap = minDist - dist;
+  const clamped = arena.clampPosition(
+    enemy.x + nx * overlap,
+    enemy.y + ny * overlap,
+    enemy.radius
+  );
+  enemy.x = clamped.x;
+  enemy.y = clamped.y;
+
+  return true;
 }

@@ -90,7 +90,7 @@ export class AbilityManager {
       hotkey: '1',
       level: 1,
       maxLevel: 5,
-      baseCooldown: 1.0,
+      baseCooldown: 0.85,
       cooldownRemaining: 0,
       description: 'Bote frontal que causa dano e empurra inimigos.',
     },

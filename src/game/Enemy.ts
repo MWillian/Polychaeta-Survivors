@@ -16,11 +16,11 @@ export const ENEMY_CONFIGS: Record<EnemyType, EnemyConfig> = {
   copepod: {
     type: 'copepod',
     label: 'Copépode',
-    radius: 11,
+    radius: 10,
     maxHp: 20,
-    speed: 135,
+    speed: 125,
     damage: 8,
-    xpValue: 3,
+    xpValue: 4,
   },
   crab: {
     type: 'crab',

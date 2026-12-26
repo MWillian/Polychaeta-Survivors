@@ -1,7 +1,7 @@
 import { AbilityManager, type UpgradeOption } from './Abilities';
 import { Arena } from './Arena';
 import { Camera2D } from './Camera2D';
-import { findCollidingEnemy, resolveEnemySeparation } from './Collision';
+import { resolveEnemySeparation, resolvePlayerEnemyCollisions } from './Collision';
 import { Drop } from './Drop';
 import type { Enemy } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
@@ -50,7 +50,7 @@ export class Game {
     this.camera = new Camera2D(64);
     this.spawner = new WaveSpawner();
     this.abilities = new AbilityManager();
-    this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 10);
+    this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
 
     this.handleResize();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
@@ -142,13 +142,13 @@ export class Game {
 
   private readonly onEnemyKilled = (enemy: Enemy): void => {
     this.drops.push(new Drop('xp', enemy.x, enemy.y, enemy.xpValue));
-    if (Math.random() < 0.08) {
+    if (Math.random() < 0.12) {
       this.drops.push(new Drop('heal', enemy.x + 8, enemy.y + 8, 20));
     }
   };
 
   private restart(): void {
-    this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 10);
+    this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
     this.enemies = [];
     this.drops = [];
     this.spawner.reset();
@@ -237,13 +237,11 @@ export class Game {
       }
     }
 
-    if (!this.player.isInvulnerable) {
-      const hitEnemy = findCollidingEnemy(this.enemies, this.player);
-      if (hitEnemy) {
-        this.player.takeDamage(hitEnemy.damage);
-        if (this.player.hp <= 0) {
-          this.isGameOver = true;
-        }
+    const hitEnemy = resolvePlayerEnemyCollisions(this.enemies, this.player, this.arena);
+    if (hitEnemy && !this.player.isInvulnerable) {
+      this.player.takeDamage(hitEnemy.damage);
+      if (this.player.hp <= 0) {
+        this.isGameOver = true;
       }
     }
 
@@ -274,35 +272,36 @@ export class Game {
     ctx.restore();
 
     // HUD mínima de verificação (Etapa 3)
-    ctx.fillStyle = 'rgba(7, 21, 33, 0.8)';
-    ctx.fillRect(12, 12, 320, 114);
+    ctx.fillStyle = 'rgba(7, 21, 33, 0.82)';
+    ctx.fillRect(14, 14, 396, 136);
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = '13px monospace';
-    ctx.fillText(`Polychaeta-Survivors — Etapa 3`, 22, 32);
+    ctx.font = 'bold 17px monospace';
+    ctx.fillText(`Polychaeta-Survivors — Etapa 3`, 26, 38);
+    ctx.font = '15px monospace';
     ctx.fillText(
       `Tempo: ${this.formatTime(this.elapsedSeconds)} | FPS: ${this.fps} | Inimigos: ${this.enemies.length}`,
-      22,
-      50
+      26,
+      60
     );
     ctx.fillText(
       `Nível: ${this.player.level} | HP: ${this.player.hp}/${this.player.maxHp} | Seg: ${this.player.getSegmentCount()}`,
-      22,
-      68
+      26,
+      82
     );
 
     // Barra de HP
     const hpRatio = this.player.hp / this.player.maxHp;
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(22, 78, 290, 12);
+    ctx.fillRect(26, 94, 370, 14);
     ctx.fillStyle = hpRatio > 0.35 ? '#38b2ac' : '#e53e3e';
-    ctx.fillRect(22, 78, 290 * hpRatio, 12);
+    ctx.fillRect(26, 94, 370 * hpRatio, 14);
 
     // Barra de XP
     const xpRatio = Math.min(1, this.player.xp / this.player.xpToNextLevel);
     ctx.fillStyle = '#1d3549';
-    ctx.fillRect(22, 96, 290, 10);
+    ctx.fillRect(26, 116, 370, 12);
     ctx.fillStyle = '#64ffda';
-    ctx.fillRect(22, 96, 290 * xpRatio, 10);
+    ctx.fillRect(26, 116, 370 * xpRatio, 12);
 
     this.renderHotbar(ctx, camera.viewWidth, camera.viewHeight);
 
@@ -314,27 +313,27 @@ export class Game {
       ctx.fillStyle = 'rgba(7, 21, 33, 0.78)';
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
       ctx.fillStyle = '#ff7b72';
-      ctx.font = 'bold 34px monospace';
+      ctx.font = 'bold 40px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('VOCÊ FOI DEVORADO!', camera.viewWidth / 2, camera.viewHeight / 2 - 12);
+      ctx.fillText('VOCÊ FOI DEVORADO!', camera.viewWidth / 2, camera.viewHeight / 2 - 14);
       ctx.fillStyle = '#e6f6ff';
-      ctx.font = '16px monospace';
+      ctx.font = '19px monospace';
       ctx.fillText(
         `Sobreviveu por ${this.formatTime(this.elapsedSeconds)} — Pressione R para reiniciar`,
         camera.viewWidth / 2,
-        camera.viewHeight / 2 + 24
+        camera.viewHeight / 2 + 26
       );
       ctx.textAlign = 'left';
     }
   }
 
   private renderHotbar(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
-    const slotW = 112;
-    const slotH = 54;
-    const gap = 10;
+    const slotW = 144;
+    const slotH = 66;
+    const gap = 12;
     const totalW = slotW * 4 + gap * 3;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH - slotH - 14;
+    const startY = viewH - slotH - 16;
 
     this.abilities.actives.forEach((skill, idx) => {
       const x = startX + idx * (slotW + gap);
@@ -352,19 +351,19 @@ export class Game {
       ctx.strokeRect(x, y, slotW, slotH);
 
       ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
-      ctx.font = 'bold 12px monospace';
-      ctx.fillText(`[${skill.hotkey}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 8, y + 18);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`[${skill.hotkey}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
 
-      ctx.font = '11px monospace';
-      ctx.fillText(skill.name.slice(0, 14), x + 8, y + 36);
+      ctx.font = '13px monospace';
+      ctx.fillText(skill.name.slice(0, 15), x + 10, y + 44);
 
       if (unlocked && skill.cooldownRemaining > 0) {
         const ratio = Math.min(1, skill.cooldownRemaining / (skill.baseCooldown * this.player.cooldownMultiplier));
         ctx.fillStyle = 'rgba(7, 21, 33, 0.65)';
         ctx.fillRect(x, y + slotH * (1 - ratio), slotW, slotH * ratio);
         ctx.fillStyle = '#ffd166';
-        ctx.font = 'bold 13px monospace';
-        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + 36, y + 48);
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + 48, y + 58);
       }
     });
   }
@@ -375,24 +374,24 @@ export class Game {
     viewH: number,
     choices: UpgradeOption[]
   ): void {
-    ctx.fillStyle = 'rgba(5, 16, 26, 0.8)';
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.82)';
     ctx.fillRect(0, 0, viewW, viewH);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = 'bold 26px monospace';
-    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 125);
+    ctx.font = 'bold 32px monospace';
+    ctx.fillText(`NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`, viewW / 2, viewH / 2 - 155);
     ctx.fillStyle = '#b8d8e8';
-    ctx.font = '13px monospace';
-    ctx.fillText('Clique em uma opção ou pressione 1, 2 ou 3', viewW / 2, viewH / 2 - 98);
+    ctx.font = '16px monospace';
+    ctx.fillText('Clique em uma opção ou pressione 1, 2 ou 3', viewW / 2, viewH / 2 - 122);
     ctx.textAlign = 'left';
 
-    const cardW = 240;
-    const cardH = 140;
-    const gap = 16;
+    const cardW = 285;
+    const cardH = 175;
+    const gap = 20;
     const totalW = choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
-    const startY = viewH / 2 - 70;
+    const startY = viewH / 2 - 85;
 
     this.levelUpCardBounds = [];
 
@@ -408,16 +407,16 @@ export class Game {
       ctx.strokeRect(x, y, cardW, cardH);
 
       ctx.fillStyle = '#ffd166';
-      ctx.font = 'bold 12px monospace';
-      ctx.fillText(`[${idx + 1}] ${choice.subtitle}`, x + 12, y + 24);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`[${idx + 1}] ${choice.subtitle}`, x + 14, y + 28);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 14px monospace';
-      ctx.fillText(choice.title, x + 12, y + 48);
+      ctx.font = 'bold 17px monospace';
+      ctx.fillText(choice.title, x + 14, y + 58);
 
       ctx.fillStyle = '#cbe4f2';
-      ctx.font = '12px monospace';
-      this.drawWrappedText(ctx, choice.description, x + 12, y + 74, cardW - 24, 16);
+      ctx.font = '14px monospace';
+      this.drawWrappedText(ctx, choice.description, x + 14, y + 88, cardW - 28, 20);
     });
   }
 
