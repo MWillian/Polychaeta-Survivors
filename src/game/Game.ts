@@ -1113,12 +1113,19 @@ export class Game {
     const isNarrow = viewW < 720;
     const gap = isNarrow ? 6 : 12;
     const slotW = isNarrow
-      ? Math.floor((viewW - 24 - gap * 3) / 4)
+      ? Math.floor((viewW - 20 - gap * 3) / 4)
       : Math.min(220, Math.floor((viewW - 80) / 4));
-    const slotH = isNarrow ? 58 : 74;
+    const slotH = isNarrow ? 54 : 74;
     const totalW = slotW * 4 + gap * 3;
     const startX = (viewW - totalW) / 2;
     const startY = viewH - slotH - (isNarrow ? 10 : 16);
+
+    const shortNames: Record<string, string> = {
+      pharynx: 'Faringe',
+      chaetae: 'Cerdas',
+      stolon: 'Estolão',
+      bioluminescence: 'Biolum.',
+    };
 
     this.abilities.actives.forEach((skill, idx) => {
       const x = startX + idx * (slotW + gap);
@@ -1136,21 +1143,35 @@ export class Game {
       ctx.strokeRect(x, y, slotW, slotH);
 
       ctx.fillStyle = unlocked ? '#e6f6ff' : '#6c8499';
-      ctx.font = `bold ${isNarrow ? 10 : 13}px ${PIXEL_FONT}`;
-      const tag = skill.autoCast ? 'AUTO' : skill.hotkey;
-      ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 8, y + (isNarrow ? 18 : 22));
+      if (isNarrow) {
+        ctx.textAlign = 'center';
+        ctx.font = `bold 9px ${PIXEL_FONT}`;
+        const tag = skill.autoCast ? 'A' : skill.hotkey;
+        ctx.fillText(
+          `[${tag}] ${unlocked ? `Nv${skill.level}` : 'Bloq'}`,
+          x + slotW / 2,
+          y + 18
+        );
+        ctx.font = `9px ${PIXEL_FONT}`;
+        ctx.fillText(shortNames[skill.id] ?? skill.name.slice(0, 7), x + slotW / 2, y + 36);
+        ctx.textAlign = 'left';
+      } else {
+        ctx.font = `bold 13px ${PIXEL_FONT}`;
+        const tag = skill.autoCast ? 'AUTO' : skill.hotkey;
+        ctx.fillText(`[${tag}] ${unlocked ? `Nv.${skill.level}` : 'Bloq.'}`, x + 10, y + 22);
 
-      ctx.font = `${isNarrow ? 9 : 12}px ${PIXEL_FONT}`;
-      ctx.fillText(isNarrow ? skill.name.slice(0, 10) : skill.name, x + 8, y + (isNarrow ? 38 : 46));
+        ctx.font = `12px ${PIXEL_FONT}`;
+        ctx.fillText(skill.name, x + 10, y + 46);
+      }
 
       if (unlocked && skill.cooldownRemaining > 0) {
         const ratio = Math.min(1, skill.cooldownRemaining / (skill.baseCooldown * this.player.cooldownMultiplier));
         ctx.fillStyle = 'rgba(7, 21, 33, 0.65)';
         ctx.fillRect(x, y + slotH * (1 - ratio), slotW, slotH * ratio);
         ctx.fillStyle = '#ffd166';
-        ctx.font = `bold 15px ${PIXEL_FONT}`;
+        ctx.font = `bold ${isNarrow ? 11 : 15}px ${PIXEL_FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + slotW / 2, y + slotH - 10);
+        ctx.fillText(`${skill.cooldownRemaining.toFixed(1)}s`, x + slotW / 2, y + slotH - (isNarrow ? 6 : 10));
         ctx.textAlign = 'left';
       }
     });
@@ -1162,36 +1183,45 @@ export class Game {
     viewH: number,
     choices: UpgradeOption[]
   ): void {
-    ctx.fillStyle = 'rgba(5, 16, 26, 0.84)';
+    ctx.fillStyle = 'rgba(5, 16, 26, 0.86)';
     ctx.fillRect(0, 0, viewW, viewH);
 
     const isVertical = viewW < 760;
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = `bold ${isVertical ? 22 : 36}px ${PIXEL_FONT}`;
-    ctx.fillText(
-      `NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`,
-      viewW / 2,
-      isVertical ? 52 : viewH / 2 - 195
-    );
+    let headerSize = isVertical ? 18 : 36;
+    const headerText = `NÍVEL ${this.player.level}! ESCOLHA UMA EVOLUÇÃO`;
+    ctx.font = `bold ${headerSize}px ${PIXEL_FONT}`;
+    while (headerSize > 11 && ctx.measureText(headerText).width > viewW - 24) {
+      headerSize -= 1;
+      ctx.font = `bold ${headerSize}px ${PIXEL_FONT}`;
+    }
+    ctx.fillText(headerText, viewW / 2, isVertical ? 36 : viewH / 2 - 195);
+
     ctx.fillStyle = '#b8d8e8';
-    ctx.font = `${isVertical ? 13 : 17}px ${PIXEL_FONT}`;
-    ctx.fillText(
+    const subSize = isVertical ? 11 : 17;
+    ctx.font = `${subSize}px ${PIXEL_FONT}`;
+    this.drawCenteredWrappedText(
+      ctx,
       'Toque ou clique em uma opção para evoluir',
       viewW / 2,
-      isVertical ? 80 : viewH / 2 - 156
+      isVertical ? 58 : viewH / 2 - 156,
+      viewW - 28,
+      isVertical ? 15 : 22
     );
     ctx.textAlign = 'left';
 
-    const gap = isVertical ? 12 : 22;
+    const gap = isVertical ? 10 : 22;
     const cardW = isVertical
-      ? Math.min(440, viewW - 32)
+      ? Math.min(440, viewW - 24)
       : Math.min(390, Math.floor((viewW - 96 - gap * (choices.length - 1)) / choices.length));
-    const cardH = isVertical ? Math.min(156, Math.floor((viewH - 120) / choices.length)) : 275;
+    const startY = isVertical ? 88 : viewH / 2 - 120;
+    const cardH = isVertical
+      ? Math.max(118, Math.floor((viewH - startY - 16 - gap * (choices.length - 1)) / choices.length))
+      : 275;
     const totalW = isVertical ? cardW : choices.length * cardW + (choices.length - 1) * gap;
     const startX = (viewW - totalW) / 2;
-    const startY = isVertical ? 102 : viewH / 2 - 120;
 
     this.levelUpCardBounds = [];
 
@@ -1219,30 +1249,31 @@ export class Game {
       ctx.lineWidth = hovered ? 4.5 : 2.5;
       ctx.strokeRect(x, y, cardW, cardH);
 
+      const padX = isVertical ? 12 : 20;
       ctx.fillStyle = theme.badge;
-      ctx.font = `bold ${isVertical ? 11 : 14}px ${PIXEL_FONT}`;
-      ctx.fillText(choice.subtitle, x + 16, y + (isVertical ? 24 : 34));
+      ctx.font = `bold ${isVertical ? 10 : 14}px ${PIXEL_FONT}`;
+      ctx.fillText(choice.subtitle, x + padX, y + (isVertical ? 20 : 34));
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${isVertical ? 15 : 20}px ${PIXEL_FONT}`;
+      ctx.font = `bold ${isVertical ? 13 : 20}px ${PIXEL_FONT}`;
       const afterTitleY = this.drawWrappedText(
         ctx,
         choice.title,
-        x + 16,
-        y + (isVertical ? 50 : 72),
-        cardW - 32,
-        isVertical ? 20 : 26
+        x + padX,
+        y + (isVertical ? 40 : 72),
+        cardW - padX * 2,
+        isVertical ? 16 : 26
       );
 
       ctx.fillStyle = '#cbe4f2';
-      ctx.font = `${isVertical ? 12 : 16}px ${PIXEL_FONT}`;
+      ctx.font = `${isVertical ? 11 : 16}px ${PIXEL_FONT}`;
       this.drawWrappedText(
         ctx,
         choice.description,
-        x + 16,
-        afterTitleY + (isVertical ? 6 : 14),
-        cardW - 32,
-        isVertical ? 17 : 24
+        x + padX,
+        afterTitleY + (isVertical ? 4 : 14),
+        cardW - padX * 2,
+        isVertical ? 14 : 24
       );
     });
   }
