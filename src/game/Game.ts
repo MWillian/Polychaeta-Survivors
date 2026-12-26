@@ -760,42 +760,94 @@ export class Game {
     ctx.fillStyle = 'rgba(5, 16, 26, 0.86)';
     ctx.fillRect(0, 0, viewW, viewH);
 
-    const titleSize = Math.min(60, Math.max(32, Math.floor(viewW * 0.046)));
-    const subtitleSize = Math.min(24, Math.max(16, Math.floor(viewW * 0.019)));
+    const isNarrow = viewW < 640;
+    let titleSize = Math.min(60, Math.max(20, Math.floor(viewW * 0.05)));
+    ctx.font = `bold ${titleSize}px ${PIXEL_FONT}`;
+    while (titleSize > 16 && ctx.measureText('POLYCHAETA-SURVIVORS').width > viewW - 32) {
+      titleSize -= 2;
+      ctx.font = `bold ${titleSize}px ${PIXEL_FONT}`;
+    }
+
+    const subtitleSize = isNarrow ? 15 : Math.min(24, Math.max(16, Math.floor(viewW * 0.019)));
+    const centerY = viewH / 2;
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
     ctx.font = `bold ${titleSize}px ${PIXEL_FONT}`;
-    ctx.fillText('POLYCHAETA-SURVIVORS', viewW / 2, viewH / 2 - 120);
+    ctx.fillText('POLYCHAETA-SURVIVORS', viewW / 2, centerY - (isNarrow ? 135 : 130));
 
     ctx.fillStyle = '#ff9e8a';
     ctx.font = `bold ${subtitleSize}px ${PIXEL_FONT}`;
-    ctx.fillText('Ajude o Syllinho a sobreviver no recife de esponjas', viewW / 2, viewH / 2 - 58);
+    this.drawCenteredWrappedText(
+      ctx,
+      'Ajude o Syllinho a sobreviver no recife de esponjas',
+      viewW / 2,
+      centerY - (isNarrow ? 92 : 70),
+      viewW - 40,
+      isNarrow ? 22 : 30
+    );
     ctx.textAlign = 'left';
 
     const menuBtnW = Math.min(360, viewW - 40);
     const menuBtnX = viewW / 2 - menuBtnW / 2;
+    const btnStartY = centerY - (isNarrow ? 26 : 12);
+    const btnH = isNarrow ? 52 : 60;
+    const btnGap = isNarrow ? 10 : 14;
 
-    this.drawActionButton(ctx, menuBtnX, viewH / 2 - 4, menuBtnW, 64, 'INICIAR PARTIDA', '#38b2ac', () => {
+    const showSandbox = !this.touchControls.isTouchDevice;
+
+    this.drawActionButton(ctx, menuBtnX, btnStartY, menuBtnW, btnH, 'INICIAR PARTIDA', '#38b2ac', () => {
       this.state = 'instructions';
     });
 
-    this.drawActionButton(ctx, menuBtnX, viewH / 2 + 72, menuBtnW, 58, 'MODO SANDBOX (TESTES)', '#f6e05e', () => {
-      this.startNewRun(true);
-    });
+    if (showSandbox) {
+      this.drawActionButton(
+        ctx,
+        menuBtnX,
+        btnStartY + btnH + btnGap,
+        menuBtnW,
+        btnH,
+        'MODO SANDBOX (TESTES)',
+        '#f6e05e',
+        () => {
+          this.startNewRun(true);
+        }
+      );
+    }
 
-    this.drawActionButton(ctx, menuBtnX, viewH / 2 + 142, menuBtnW, 58, 'GLOSSÁRIO BIOLÓGICO', '#90cdf4', () => {
-      this.glossaryModal.show();
-    });
+    const glossaryY = showSandbox
+      ? btnStartY + (btnH + btnGap) * 2
+      : btnStartY + btnH + btnGap;
+
+    this.drawActionButton(
+      ctx,
+      menuBtnX,
+      glossaryY,
+      menuBtnW,
+      btnH,
+      'GLOSSÁRIO BIOLÓGICO',
+      '#90cdf4',
+      () => {
+        this.glossaryModal.show();
+      }
+    );
 
     // Créditos e link clicável do repositório
-    const repoLabel = 'Feito por MWillian • GitHub: Polychaeta-Survivors';
-    ctx.font = `16px ${PIXEL_FONT}`;
-    const linkW = ctx.measureText(repoLabel).width + 32;
-    const linkX = viewW / 2 - linkW / 2;
-    const linkY = viewH - 64;
+    const repoLabel = isNarrow
+      ? 'MWillian • GitHub: Polychaeta-Survivors'
+      : 'Feito por MWillian • GitHub: Polychaeta-Survivors';
+    let linkFontSize = isNarrow ? 11 : 16;
+    ctx.font = `${linkFontSize}px ${PIXEL_FONT}`;
+    while (linkFontSize > 9 && ctx.measureText(repoLabel).width > viewW - 44) {
+      linkFontSize -= 1;
+      ctx.font = `${linkFontSize}px ${PIXEL_FONT}`;
+    }
 
-    const linkBounds = { x: linkX, y: linkY, w: linkW, h: 40 };
+    const linkW = Math.min(viewW - 24, ctx.measureText(repoLabel).width + 28);
+    const linkX = viewW / 2 - linkW / 2;
+    const linkY = viewH - (isNarrow ? 50 : 60);
+
+    const linkBounds = { x: linkX, y: linkY, w: linkW, h: 38 };
     const linkHovered = this.isMouseOver(linkBounds);
     this.overlayButtons.push({
       ...linkBounds,
@@ -805,26 +857,55 @@ export class Game {
     });
 
     ctx.fillStyle = linkHovered ? 'rgba(25, 73, 100, 0.92)' : 'rgba(15, 45, 61, 0.78)';
-    ctx.fillRect(linkX, linkY, linkW, 40);
+    ctx.fillRect(linkX, linkY, linkW, 38);
     ctx.strokeStyle = linkHovered ? '#64ffda' : '#4a6b82';
     ctx.lineWidth = linkHovered ? 2 : 1.5;
-    ctx.strokeRect(linkX, linkY, linkW, 40);
+    ctx.strokeRect(linkX, linkY, linkW, 38);
     ctx.fillStyle = '#64ffda';
     ctx.textAlign = 'center';
-    ctx.fillText(repoLabel, viewW / 2, linkY + 26);
+    ctx.fillText(repoLabel, viewW / 2, linkY + 24);
     ctx.textAlign = 'left';
 
-    this.drawSpeakerButton(ctx, viewW - 68, 18);
+    this.drawSpeakerButton(ctx, viewW - (isNarrow ? 58 : 68), 14);
+  }
+
+  private drawCenteredWrappedText(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    centerX: number,
+    y: number,
+    maxWidth: number,
+    lineHeight: number
+  ): void {
+    const words = text.split(' ');
+    let line = '';
+    let currentY = y;
+
+    for (const word of words) {
+      const testLine = line ? `${line} ${word}` : word;
+      if (ctx.measureText(testLine).width > maxWidth) {
+        ctx.fillText(line, centerX, currentY);
+        line = word;
+        currentY += lineHeight;
+      } else {
+        line = testLine;
+      }
+    }
+    if (line) {
+      ctx.fillText(line, centerX, currentY);
+    }
   }
 
   private renderInstructionsOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
     ctx.fillStyle = 'rgba(5, 16, 26, 0.88)';
     ctx.fillRect(0, 0, viewW, viewH);
 
-    const boxW = Math.min(720, viewW - 48);
-    const boxH = 380;
+    const isNarrow = viewW < 640;
+    const boxW = Math.min(720, viewW - 28);
+    const boxH = Math.min(viewH - 36, isNarrow ? 450 : 400);
     const boxX = (viewW - boxW) / 2;
     const boxY = (viewH - boxH) / 2;
+    const pad = isNarrow ? 18 : 32;
 
     ctx.fillStyle = '#0d2638';
     ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -834,28 +915,32 @@ export class Game {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#64ffda';
-    ctx.font = `bold 28px ${PIXEL_FONT}`;
-    ctx.fillText('INSTRUÇÕES DA PARTIDA', viewW / 2, boxY + 48);
+    ctx.font = `bold ${isNarrow ? 20 : 28}px ${PIXEL_FONT}`;
+    ctx.fillText('INSTRUÇÕES DA PARTIDA', viewW / 2, boxY + (isNarrow ? 38 : 48));
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#e6f6ff';
-    ctx.font = `15px ${PIXEL_FONT}`;
+    ctx.font = `${isNarrow ? 12 : 15}px ${PIXEL_FONT}`;
+    const lineHeight = isNarrow ? 18 : 22;
     const lines = [
-      '• WASD ou Setas: Mover o Syllinho pela arena',
-      '• Tecla 1: Faringe Eversível (disparo manual no mais próximo)',
+      '• Mover: WASD / Setas (ou Joystick no celular)',
+      '• Ataque 1: Faringe Eversível (Tecla 1 ou botão ATK)',
       '• Skills 2 a 4: Automáticas (desbloqueie no Level Up)',
-      '• Evoluções: Clique em um dos cards ao subir de nível',
-      '• ESC ou P: Pausar a partida a qualquer momento',
+      '• Evoluções: Toque ou clique em um card ao subir de nível',
+      '• Pausar: ESC, P ou botão || no canto superior direito',
     ];
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, boxX + 32, boxY + 104 + idx * 36);
-    });
 
-    const btnW = 190;
-    const btnH = 54;
-    const gap = 24;
+    let currentY = boxY + (isNarrow ? 74 : 96);
+    for (const line of lines) {
+      currentY = this.drawWrappedText(ctx, line, boxX + pad, currentY, boxW - pad * 2, lineHeight);
+      currentY += isNarrow ? 6 : 8;
+    }
+
+    const gap = isNarrow ? 12 : 24;
+    const btnW = Math.min(190, Math.floor((boxW - pad * 2 - gap) / 2));
+    const btnH = isNarrow ? 48 : 54;
     const startBtnX = viewW / 2 - btnW - gap / 2;
-    const btnY = boxY + boxH - 78;
+    const btnY = boxY + boxH - btnH - 20;
 
     this.drawActionButton(ctx, startBtnX, btnY, btnW, btnH, 'VOLTAR', '#4a6b82', () => {
       this.state = 'menu';

@@ -190,7 +190,8 @@ export class SoundManager {
     osc.frequency.setValueAtTime(startFreq, startTime);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), startTime + duration);
 
-    gain.gain.setValueAtTime(volume, startTime);
+    const boostedVolume = Math.min(0.42, volume * 1.75);
+    gain.gain.setValueAtTime(boostedVolume, startTime);
     gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
     osc.connect(gain);
