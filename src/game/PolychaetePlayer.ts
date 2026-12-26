@@ -75,7 +75,6 @@ export class PolychaetePlayer {
       this.xp -= this.xpToNextLevel;
       this.level += 1;
       this.xpToNextLevel = Math.round(this.xpToNextLevel * 1.35 + 10);
-      this.addSegments(1);
       return true;
     }
     return false;

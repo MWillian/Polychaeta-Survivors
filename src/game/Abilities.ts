@@ -153,7 +153,7 @@ export class AbilityManager {
       name: 'Metameria Acelerada',
       level: 0,
       maxLevel: 5,
-      description: '-10% recarga das habilidades e +2 segmentos.',
+      description: '-10% recarga das habilidades por nível.',
     },
   ];
 
@@ -455,7 +455,6 @@ export class AbilityManager {
         break;
       case 'metameria':
         player.cooldownMultiplier = Math.max(0.5, player.cooldownMultiplier * 0.9);
-        player.addSegments(2);
         break;
     }
   }
