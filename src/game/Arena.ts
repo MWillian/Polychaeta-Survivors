@@ -18,14 +18,24 @@ interface AmbientBubble {
   driftPhase: number;
 }
 
+interface BorderCoral {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  accent: string;
+  phase: number;
+}
+
 /**
- * Representa a arena 2D limitada (Recife de Esponjas e Areia) com elementos decorativos animados e bordas visíveis.
+ * Representa a arena 2D limitada (Recife de Esponjas e Areia) com elementos decorativos animados e bordas de corais.
  */
 export class Arena {
   public readonly width: number;
   public readonly height: number;
   private readonly props: ReefProp[] = [];
   private readonly bubbles: AmbientBubble[] = [];
+  private readonly borderCorals: BorderCoral[] = [];
   private animTime = 0;
 
   constructor(width = 2400, height = 1800) {
@@ -117,6 +127,38 @@ export class Arena {
         speedY: 14 + rand() * 22,
         driftPhase: rand() * Math.PI * 2,
       });
+    }
+
+    const borderPalettes = [
+      { color: '#c53030', accent: '#fc8181' },
+      { color: '#b83280', accent: '#fbb6ce' },
+      { color: '#b7791f', accent: '#f6e05e' },
+      { color: '#2c7a7b', accent: '#81e6d9' },
+      { color: '#6b46c1', accent: '#d6bcfa' },
+    ];
+
+    const addBorderCoral = (x: number, y: number): void => {
+      const palette = borderPalettes[Math.floor(rand() * borderPalettes.length)];
+      this.borderCorals.push({
+        x,
+        y,
+        radius: 22 + rand() * 16,
+        color: palette.color,
+        accent: palette.accent,
+        phase: rand() * Math.PI * 2,
+      });
+    };
+
+    // Paredes de corais nas bordas superior e inferior
+    for (let x = 0; x <= this.width; x += 48) {
+      addBorderCoral(x + (rand() - 0.5) * 16, 4);
+      addBorderCoral(x + (rand() - 0.5) * 16, this.height - 4);
+    }
+
+    // Paredes de corais nas bordas esquerda e direita
+    for (let y = 48; y <= this.height - 48; y += 48) {
+      addBorderCoral(4, y + (rand() - 0.5) * 16);
+      addBorderCoral(this.width - 4, y + (rand() - 0.5) * 16);
     }
   }
 
@@ -222,9 +264,32 @@ export class Arena {
       ctx.stroke();
     }
 
-    // Borda física da arena (parede do recife)
-    ctx.strokeStyle = '#38b2ac';
-    ctx.lineWidth = 6;
+    // Borda física da arena (parede de corais)
+    ctx.strokeStyle = '#234e52';
+    ctx.lineWidth = 8;
     ctx.strokeRect(0, 0, this.width, this.height);
+
+    for (const c of this.borderCorals) {
+      if (
+        c.x + c.radius * 1.4 < camera.x ||
+        c.x - c.radius * 1.4 > camera.x + camera.viewWidth ||
+        c.y + c.radius * 1.4 < camera.y ||
+        c.y - c.radius * 1.4 > camera.y + camera.viewHeight
+      ) {
+        continue;
+      }
+
+      const sway = Math.sin(this.animTime * 1.5 + c.phase) * 2.5;
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(c.x - c.radius * 0.28 + sway, c.y - c.radius * 0.22, c.radius * 0.36, 0, Math.PI * 2);
+      ctx.arc(c.x + c.radius * 0.32 - sway * 0.6, c.y + c.radius * 0.18, c.radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
