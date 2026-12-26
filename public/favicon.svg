@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" fill="#091d2c"/>
+  <rect x="0" y="0" width="16" height="1" fill="#64ffda"/>
+  <rect x="0" y="15" width="16" height="1" fill="#64ffda"/>
+  <rect x="0" y="0" width="1" height="16" fill="#64ffda"/>
+  <rect x="15" y="0" width="1" height="16" fill="#64ffda"/>
+
+  <!-- Antenas do Syllinho -->
+  <rect x="11" y="4" width="2" height="1" fill="#ffb4a8"/>
+  <rect x="12" y="7" width="2" height="1" fill="#ffb4a8"/>
+  <rect x="11" y="10" width="2" height="1" fill="#ffb4a8"/>
+
+  <!-- Corpo segmentado + parapódios -->
+  <rect x="2" y="6" width="3" height="3" fill="#f26a5e"/>
+  <rect x="3" y="5" width="1" height="1" fill="#ffe58f"/>
+  <rect x="3" y="9" width="1" height="1" fill="#ffe58f"/>
+
+  <rect x="5" y="5" width="3" height="5" fill="#ff7b72"/>
+  <rect x="6" y="4" width="1" height="1" fill="#ffe58f"/>
+  <rect x="6" y="10" width="1" height="1" fill="#ffe58f"/>
+
+  <!-- Cabeça (prostômio) e olhos -->
+  <rect x="8" y="4" width="4" height="7" fill="#ff8b80"/>
+  <rect x="10" y="5" width="1" height="1" fill="#1b0e16"/>
+  <rect x="10" y="9" width="1" height="1" fill="#1b0e16"/>
+  <rect x="9" y="6" width="1" height="1" fill="#1b0e16"/>
+  <rect x="9" y="8" width="1" height="1" fill="#1b0e16"/>
+</svg>
