@@ -93,9 +93,7 @@ export class Game {
         this.pushPickupToast('HP Restaurado!', '#48bb78');
       },
       onExitSandbox: () => {
-        this.isSandbox = false;
-        this.state = 'menu';
-        this.sandboxPanel.hide();
+        this.returnToMenu();
       },
       getAbilities: () => this.abilities,
       getPlayer: () => this.player,
@@ -436,6 +434,18 @@ export class Game {
     ctx.translate(-camera.x, -camera.y);
 
     this.arena.render(ctx, camera);
+
+    if (this.state === 'menu' || this.state === 'instructions') {
+      ctx.restore();
+      this.overlayButtons = [];
+      if (this.state === 'menu') {
+        this.renderMenuOverlay(ctx, camera.viewWidth, camera.viewHeight);
+      } else {
+        this.renderInstructionsOverlay(ctx, camera.viewWidth, camera.viewHeight);
+      }
+      return;
+    }
+
     for (const drop of this.drops) {
       drop.render(ctx);
     }
@@ -449,16 +459,6 @@ export class Game {
     ctx.restore();
 
     this.overlayButtons = [];
-
-    if (this.state === 'menu') {
-      this.renderMenuOverlay(ctx, camera.viewWidth, camera.viewHeight);
-      return;
-    }
-
-    if (this.state === 'instructions') {
-      this.renderInstructionsOverlay(ctx, camera.viewWidth, camera.viewHeight);
-      return;
-    }
 
     this.renderHud(ctx, camera.viewWidth, camera.viewHeight);
 
@@ -623,7 +623,7 @@ export class Game {
 
     ctx.fillStyle = '#ff9e8a';
     ctx.font = `bold ${subtitleSize}px ${PIXEL_FONT}`;
-    ctx.fillText('Sobreviva no Recife de Esponjas e derrote o Blênio', viewW / 2, viewH / 2 - 58);
+    ctx.fillText('Ajude o Syllinho a sobreviver no recife de esponjas', viewW / 2, viewH / 2 - 58);
     ctx.textAlign = 'left';
 
     this.drawActionButton(ctx, viewW / 2 - 180, viewH / 2 + 8, 360, 68, 'INICIAR PARTIDA', '#38b2ac', () => {
@@ -730,10 +730,25 @@ export class Game {
     });
 
     this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 84, 280, 54, 'MENU INICIAL', '#64ffda', () => {
-      this.isSandbox = false;
-      this.sandboxPanel.hide();
-      this.state = 'menu';
+      this.returnToMenu();
     });
+  }
+
+  private returnToMenu(): void {
+    this.isSandbox = false;
+    this.sandboxPanel.hide();
+    this.enemies = [];
+    this.drops = [];
+    this.activeBoss = null;
+    this.abilities.reset();
+    this.effects.reset();
+    this.pickupToasts = [];
+    this.levelUpChoices = null;
+    this.levelUpCardBounds = [];
+    this.bossBannerTimer = 0;
+    this.keys.clear();
+    this.state = 'menu';
+    this.camera.snapTo(this.arena.width / 2, this.arena.height / 2, this.arena.width, this.arena.height);
   }
 
   private renderEndOverlay(
