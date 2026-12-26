@@ -5,7 +5,7 @@ import { Camera2D } from './Camera2D';
 import { resolveEnemySeparation, resolvePlayerEnemyCollisions } from './Collision';
 import { Drop } from './Drop';
 import { EffectsManager } from './Effects';
-import { Enemy, type EnemyType } from './Enemy';
+import { Enemy, ENEMY_CONFIGS, type EnemyType } from './Enemy';
 import { PolychaetePlayer } from './PolychaetePlayer';
 import { SandboxPanel } from './SandboxPanel';
 import { SoundManager } from './SoundManager';
@@ -87,6 +87,7 @@ export class Game {
     this.effects = new EffectsManager();
     this.sounds = new SoundManager();
     this.player = new PolychaetePlayer(this.arena.width / 2, this.arena.height / 2, 8);
+    this.sounds.setMusicTrack('menu');
     this.sandboxPanel = new SandboxPanel({
       onSpawnEnemy: (type, count) => this.spawnSandboxEnemies(type, count),
       onClearEnemies: () => {
@@ -121,6 +122,7 @@ export class Game {
 
   public destroy(): void {
     cancelAnimationFrame(this.rafId);
+    this.sounds.setMusicTrack('none');
     this.sandboxPanel.destroy();
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
@@ -284,13 +286,14 @@ export class Game {
   };
 
   private spawnSandboxEnemies(type: EnemyType, count: number): void {
+    const radius = ENEMY_CONFIGS[type].radius;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const dist = 240 + Math.random() * 110;
       const pos = this.arena.clampPosition(
         this.player.x + Math.cos(angle) * dist,
         this.player.y + Math.sin(angle) * dist,
-        36
+        radius
       );
       const enemy = new Enemy(type, pos.x, pos.y);
       this.enemies.push(enemy);
@@ -319,6 +322,7 @@ export class Game {
     this.bossBannerTimer = 0;
     this.keys.clear();
     this.camera.snapTo(this.player.x, this.player.y, this.arena.width, this.arena.height);
+    this.sounds.setMusicTrack('gameplay');
 
     if (sandbox) {
       this.sandboxPanel.show();
@@ -348,10 +352,16 @@ export class Game {
   };
 
   private update(dt: number): void {
+    if (this.state === 'menu' || this.state === 'instructions') {
+      this.arena.update(dt);
+      return;
+    }
+
     if (this.state !== 'playing' || this.levelUpChoices) {
       return;
     }
 
+    this.arena.update(dt);
     this.elapsedSeconds += dt;
 
     let moveX = 0;
@@ -387,6 +397,7 @@ export class Game {
         this.activeBoss = spawnedBoss;
         this.bossBannerTimer = 5.5;
         this.sounds.playBossAlert();
+        this.sounds.setMusicTrack('boss');
       }
     }
 
@@ -546,7 +557,7 @@ export class Game {
       this.state !== 'playing' &&
       this.overlayButtons.some((b) => this.isMouseOver(b));
 
-    this.canvas.style.cursor = hoveringCards || hoveringButtons ? 'pointer' : 'default';
+    this.canvas.classList.toggle('pixel-pointer', hoveringCards || hoveringButtons);
   }
 
   private renderHud(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
@@ -738,6 +749,8 @@ export class Game {
     ctx.textAlign = 'center';
     ctx.fillText(repoLabel, viewW / 2, linkY + 26);
     ctx.textAlign = 'left';
+
+    this.drawSpeakerButton(ctx, viewW - 68, 18);
   }
 
   private renderInstructionsOverlay(ctx: CanvasRenderingContext2D, viewW: number, viewH: number): void {
@@ -810,6 +823,61 @@ export class Game {
     this.drawActionButton(ctx, viewW / 2 - 140, viewH / 2 + 84, 280, 54, 'MENU INICIAL', '#64ffda', () => {
       this.returnToMenu();
     });
+
+    this.drawSpeakerButton(ctx, viewW - 68, 18);
+  }
+
+  private drawSpeakerButton(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const size = 48;
+    const bounds = { x, y, w: size, h: size };
+    const hovered = this.isMouseOver(bounds);
+    const muted = this.sounds.isMuted;
+
+    this.overlayButtons.push({
+      ...bounds,
+      action: () => {
+        this.sounds.toggleMute();
+      },
+    });
+
+    ctx.fillStyle = hovered ? '#194964' : '#0f2d3d';
+    ctx.fillRect(x, y, size, size);
+    ctx.strokeStyle = muted ? '#ff7b72' : '#64ffda';
+    ctx.lineWidth = hovered ? 3 : 2;
+    ctx.strokeRect(x, y, size, size);
+
+    // Ícone pixelado da caixa de som
+    ctx.fillStyle = muted ? '#ff7b72' : '#e6f6ff';
+    ctx.fillRect(x + 11, y + 19, 7, 10);
+    ctx.beginPath();
+    ctx.moveTo(x + 18, y + 19);
+    ctx.lineTo(x + 26, y + 12);
+    ctx.lineTo(x + 26, y + 36);
+    ctx.lineTo(x + 18, y + 29);
+    ctx.closePath();
+    ctx.fill();
+
+    if (muted) {
+      // X vermelho de silenciado
+      ctx.strokeStyle = '#ff7b72';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + 30, y + 17);
+      ctx.lineTo(x + 39, y + 31);
+      ctx.moveTo(x + 39, y + 17);
+      ctx.lineTo(x + 30, y + 31);
+      ctx.stroke();
+    } else {
+      // Ondas sonoras
+      ctx.strokeStyle = '#64ffda';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x + 26, y + 24, 7, -0.7, 0.7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + 26, y + 24, 12, -0.7, 0.7);
+      ctx.stroke();
+    }
   }
 
   private returnToMenu(): void {
@@ -826,6 +894,7 @@ export class Game {
     this.bossBannerTimer = 0;
     this.keys.clear();
     this.state = 'menu';
+    this.sounds.setMusicTrack('menu');
     this.camera.snapTo(this.arena.width / 2, this.arena.height / 2, this.arena.width, this.arena.height);
   }
 

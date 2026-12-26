@@ -1,10 +1,59 @@
+export type MusicTrack = 'none' | 'menu' | 'gameplay' | 'boss';
+
+interface TrackConfig {
+  stepMs: number;
+  melody: number[];
+  bass: number[];
+  melodyType: OscillatorType;
+  bassType: OscillatorType;
+  melodyVol: number;
+  bassVol: number;
+}
+
+const TRACKS: Record<Exclude<MusicTrack, 'none'>, TrackConfig> = {
+  // Calma e contemplativa para o Menu Inicial
+  menu: {
+    stepMs: 360,
+    melody: [261.63, 329.63, 392.0, 493.88, 440.0, 392.0, 329.63, 0, 293.66, 349.23, 440.0, 392.0, 329.63, 0, 261.63, 0],
+    bass: [130.81, 0, 0, 0, 164.81, 0, 0, 0, 146.83, 0, 0, 0, 130.81, 0, 0, 0],
+    melodyType: 'sine',
+    bassType: 'triangle',
+    melodyVol: 0.045,
+    bassVol: 0.04,
+  },
+  // Energética para a partida padrão
+  gameplay: {
+    stepMs: 185,
+    melody: [329.63, 0, 392.0, 440.0, 493.88, 0, 440.0, 392.0, 329.63, 392.0, 523.25, 0, 493.88, 440.0, 392.0, 0],
+    bass: [164.81, 164.81, 0, 164.81, 196.0, 196.0, 0, 196.0, 130.81, 130.81, 0, 130.81, 146.83, 146.83, 196.0, 0],
+    melodyType: 'triangle',
+    bassType: 'square',
+    melodyVol: 0.045,
+    bassVol: 0.024,
+  },
+  // Bem agitada para quando o Chefe Blênio nasce
+  boss: {
+    stepMs: 130,
+    melody: [293.66, 349.23, 440.0, 587.33, 554.37, 440.0, 349.23, 440.0, 329.63, 415.3, 523.25, 659.25, 587.33, 523.25, 440.0, 349.23],
+    bass: [146.83, 146.83, 293.66, 146.83, 130.81, 130.81, 261.63, 130.81, 116.54, 116.54, 233.08, 116.54, 130.81, 146.83, 164.81, 196.0],
+    melodyType: 'square',
+    bassType: 'sawtooth',
+    melodyVol: 0.032,
+    bassVol: 0.024,
+  },
+};
+
 /**
- * Sintetizador de efeitos sonoros retrô via Web Audio API (sem arquivos externos).
+ * Sintetizador de efeitos sonoros e músicas chiptune via Web Audio API (sem arquivos externos).
  */
 export class SoundManager {
   private ctx: AudioContext | null = null;
   public isMuted = false;
   private lastHitTime = 0;
+
+  private currentTrack: MusicTrack = 'none';
+  private musicTimerId: number | null = null;
+  private musicStep = 0;
 
   public unlock(): void {
     if (!this.ctx) {
@@ -21,6 +70,44 @@ export class SoundManager {
   public toggleMute(): boolean {
     this.isMuted = !this.isMuted;
     return this.isMuted;
+  }
+
+  public setMusicTrack(track: MusicTrack): void {
+    if (this.currentTrack === track) return;
+    this.currentTrack = track;
+    this.musicStep = 0;
+
+    if (this.musicTimerId !== null) {
+      window.clearInterval(this.musicTimerId);
+      this.musicTimerId = null;
+    }
+
+    if (track === 'none') return;
+
+    const cfg = TRACKS[track];
+    this.musicTimerId = window.setInterval(() => {
+      this.tickMusic(cfg);
+    }, cfg.stepMs);
+  }
+
+  private tickMusic(cfg: TrackConfig): void {
+    if (this.isMuted || !this.ctx || this.ctx.state !== 'running') {
+      return;
+    }
+
+    const idx = this.musicStep % cfg.melody.length;
+    this.musicStep += 1;
+
+    const melFreq = cfg.melody[idx];
+    const bassFreq = cfg.bass[idx];
+    const noteLen = (cfg.stepMs / 1000) * 0.88;
+
+    if (melFreq > 0) {
+      this.playTone(melFreq, melFreq, noteLen, cfg.melodyType, cfg.melodyVol);
+    }
+    if (bassFreq > 0) {
+      this.playTone(bassFreq, bassFreq, noteLen, cfg.bassType, cfg.bassVol);
+    }
   }
 
   public playShoot(): void {
