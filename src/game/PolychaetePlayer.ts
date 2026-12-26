@@ -29,6 +29,7 @@ export class PolychaetePlayer {
   private segments: BodySegment[] = [];
   private swimTime = 0;
   private isMoving = false;
+  private invulnerableTimer = 0;
 
   constructor(startX: number, startY: number, initialSegments = 10) {
     this.x = startX;
@@ -58,7 +59,26 @@ export class PolychaetePlayer {
     this.recalculateSegmentRadii();
   }
 
+  public get isInvulnerable(): boolean {
+    return this.invulnerableTimer > 0;
+  }
+
+  /**
+   * Aplica dano ao jogador caso não esteja em período de invulnerabilidade (i-frames).
+   */
+  public takeDamage(amount: number, invulnerabilityDuration = 0.6): boolean {
+    if (this.invulnerableTimer > 0 || this.hp <= 0) {
+      return false;
+    }
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnerableTimer = invulnerabilityDuration;
+    return true;
+  }
+
   public update(dt: number, inputX: number, inputY: number, arena: Arena): void {
+    if (this.invulnerableTimer > 0) {
+      this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
+    }
     this.isMoving = inputX !== 0 || inputY !== 0;
 
     if (this.isMoving) {
@@ -88,6 +108,19 @@ export class PolychaetePlayer {
   }
 
   public render(ctx: CanvasRenderingContext2D): void {
+    // Pisca suavemente durante i-frames após sofrer dano
+    if (this.invulnerableTimer > 0 && Math.floor(this.invulnerableTimer * 16) % 2 === 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      this.renderBody(ctx);
+      ctx.restore();
+      return;
+    }
+
+    this.renderBody(ctx);
+  }
+
+  private renderBody(ctx: CanvasRenderingContext2D): void {
     // Desenha da cauda para a cabeça para sobreposição correta dos metâmeros
     for (let i = this.segments.length - 1; i >= 0; i--) {
       const seg = this.segments[i];
